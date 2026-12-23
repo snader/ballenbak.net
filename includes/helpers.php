@@ -1,0 +1,397 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * HTML escaping shorthand.
+ */
+function e(?string $value): string
+{
+    return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * URL builder relatief aan app base_url.
+ */
+function url(string $path = '', array $params = []): string
+{
+    $base = rtrim((string) app_config('app.base_url', ''), '/');
+    $path = ltrim($path, '/');
+    $full = $base . '/' . $path;
+    if ($path === '') {
+        $full = $base === '' ? '/' : $base . '/';
+    }
+    if (!empty($params)) {
+        $full .= '?' . http_build_query($params);
+    }
+    return $full;
+}
+
+/**
+ * Case-insensitive opzoeken van een lokaal asset-bestand onder assets/.
+ * Retourneert een correct URL-gecodeerd relatief webpad (of null als het bestand ontbreekt).
+ */
+function resolve_local_asset_url(string $subdir, string $filename): ?string
+{
+    static $dirCache = [];
+
+    $subdir = trim(str_replace('\\', '/', $subdir), '/');
+    $filename = basename(str_replace('\\', '/', $filename));
+    if ($filename === '' || $filename === '.' || $filename === '..') {
+        return null;
+    }
+
+    $root = dirname(__DIR__) . '/assets/' . ($subdir !== '' ? $subdir . '/' : '');
+    if (!is_dir($root)) {
+        return null;
+    }
+
+    if (!isset($dirCache[$subdir])) {
+        $map = [];
+        $items = @scandir($root);
+        if (is_array($items)) {
+            foreach ($items as $entry) {
+                if ($entry === '.' || $entry === '..' || !is_file($root . $entry)) {
+                    continue;
+                }
+                $map[strtolower($entry)] = $entry;
+            }
+        }
+        $dirCache[$subdir] = $map;
+    }
+
+    $matched = $dirCache[$subdir][strtolower($filename)] ?? null;
+    if ($matched === null) {
+        return null;
+    }
+
+    $segments = array_filter(explode('/', $subdir), static fn(string $s): bool => $s !== '');
+    $segments[] = $matched;
+    $encoded = implode('/', array_map('rawurlencode', $segments));
+    return url('assets/' . $encoded);
+}
+
+/**
+ * Veilige redirect.
+ */
+function redirect(string $to): never
+{
+    header('Location: ' . $to);
+    exit;
+}
+
+/**
+ * Huidige client IP-adres.
+ */
+function client_ip(): string
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    return substr((string) $ip, 0, 45);
+}
+
+/**
+ * Nederlandse maandnamen.
+ */
+function nl_months(): array
+{
+    return [
+        1 => 'januari', 2 => 'februari', 3 => 'maart', 4 => 'april',
+        5 => 'mei', 6 => 'juni', 7 => 'juli', 8 => 'augustus',
+        9 => 'september', 10 => 'oktober', 11 => 'november', 12 => 'december',
+    ];
+}
+
+function nl_months_short(): array
+{
+    return [
+        1 => 'jan', 2 => 'feb', 3 => 'mrt', 4 => 'apr',
+        5 => 'mei', 6 => 'jun', 7 => 'jul', 8 => 'aug',
+        9 => 'sep', 10 => 'okt', 11 => 'nov', 12 => 'dec',
+    ];
+}
+
+/**
+ * Formatteer YYYY-MM-DD als bijv. "12 februari 2003".
+ */
+function format_date_nl(?string $date, bool $shortMonth = false, bool $includeYear = true): string
+{
+    if (!$date || str_starts_with($date, '0000-')) {
+        return 'onbekende datum';
+    }
+    $parts = explode('-', substr($date, 0, 10));
+    if (count($parts) !== 3) {
+        return e($date);
+    }
+    [$y, $m, $d] = [(int) $parts[0], (int) $parts[1], (int) $parts[2]];
+    $months = $shortMonth ? nl_months_short() : nl_months();
+    $monthName = $months[$m] ?? (string) $m;
+
+    return $includeYear
+        ? sprintf('%d %s %d', $d, $monthName, $y)
+        : sprintf('%d %s', $d, $monthName);
+}
+
+/**
+ * Formatteer YYYY-MM-DD als "18-06" (voor de linker sidebar, zoals in de screenshots).
+ */
+function format_date_dm(?string $date): string
+{
+    if (!$date || str_starts_with($date, '0000-')) {
+        return '--/--';
+    }
+    $parts = explode('-', substr($date, 0, 10));
+    if (count($parts) !== 3) {
+        return '--/--';
+    }
+    return sprintf('%02d-%02d', (int) $parts[2], (int) $parts[1]);
+}
+
+/**
+ * Kort tekst af op een leesbaar aantal tekens (zonder BBCode).
+ */
+function snippet(?string $text, int $maxLen = 32): string
+{
+    $text = (string) ($text ?? '');
+    // Strip BBCode tags voor previews in de sidebar
+    $text = preg_replace('/\[\/?(?:b|i|u|s|q|quote|qoute|url|img|imgl|imgr|act|action|li|mailto)(?:=[^\]]*)?\]/i', ' ', $text) ?? $text;
+    $text = str_replace(["\r\n", "\r", "\n", "\t"], ' ', $text);
+    $text = preg_replace('/\s+/', ' ', $text) ?? $text;
+    $text = trim($text);
+
+    if (mb_strlen($text, 'UTF-8') <= $maxLen) {
+        return $text;
+    }
+    return rtrim(mb_substr($text, 0, $maxLen - 3, 'UTF-8')) . '...';
+}
+
+/**
+ * Herschrijf alle 3 historische Ballenbak.net URL-generaties naar eigen moderne routes.
+ * - Gen 1 (2001-2003): ?onfo=...&bericht=... / ?info=... / ?zoeknaar=...
+ * - Gen 2 (2003-2006): ?o=np|ap|kp|kl|fp|cp|tp|contact&b=...
+ * - Gen 3 (2006-2007): ?bal=kt&rg=...
+ */
+function rewrite_legacy_ballenbak_url(string $raw): ?string
+{
+    $raw = html_entity_decode(trim($raw), ENT_QUOTES, 'UTF-8');
+    if (!preg_match('#^https?://(?:www\.)?ballenbak\.(?:net|f2s\.com)(?::\d+)?(?:/([^?\s<>"]*)(?:\?([^\s<>"]*))?)?$#i', $raw, $m)) {
+        return null;
+    }
+
+    $path = strtolower(trim((string) ($m[1] ?? ''), '/'));
+    $queryRaw = (string) ($m[2] ?? '');
+
+    // Directe media/archiefpaden worden door bbcode.php afgehandeld
+    if ($path !== '' && $path !== 'index.php') {
+        if (str_starts_with($path, 'fotos/') || str_starts_with($path, 'images/') || str_starts_with($path, 'onderschriftfotos/')) {
+            return null;
+        }
+        if ($path === 'ballenbak.xml') {
+            return url('archief.php');
+        }
+        return url('index.php');
+    }
+
+    if ($queryRaw === '') {
+        return url('index.php');
+    }
+
+    // Herstel historische typo's zoals "&;bericht=2014"
+    $queryRaw = str_replace('&;', '&', $queryRaw);
+    parse_str($queryRaw, $q);
+    return resolve_legacy_query_route($q) ?? url('index.php');
+}
+
+/**
+ * Vertaal legacy query parameters (?onfo=..., ?o=..., ?bal=...) naar een moderne interne URL.
+ */
+function resolve_legacy_query_route(array $q): ?string
+{
+    $onfo = strtolower(trim((string) ($q['onfo'] ?? $q['info'] ?? '')));
+    $o = strtolower(trim((string) ($q['o'] ?? '')));
+    $bal = strtolower(trim((string) ($q['bal'] ?? '')));
+
+    // Gen 3 (2006-2007): ?bal=kt&rg=28
+    if ($bal !== '') {
+        $rg = (int) ($q['rg'] ?? $q['id'] ?? $q['b'] ?? 0);
+        if ($bal === 'kt') {
+            return $rg > 0 ? url('krachttermen.php', ['id' => $rg]) : url('krachttermen.php');
+        }
+        if ($bal === 'n' || $bal === 'nieuws') {
+            return $rg > 0 ? url('nieuws.php', ['id' => $rg]) : url('archief.php');
+        }
+        return url('index.php');
+    }
+
+    // Gen 2 (2003-2006): ?o=np&b=4482
+    if ($o !== '') {
+        $b = (int) ($q['b'] ?? $q['id'] ?? 0);
+        return match ($o) {
+            'np', 'ap' => $b > 0 ? url('nieuws.php', ['id' => $b]) : url('archief.php'),
+            'kp' => $b > 0 ? url('krachttermen.php', ['id' => $b]) : url('krachttermen.php'),
+            'kl' => url('krachttermen.php'),
+            'fp' => $b > 0 ? url('mededelingen.php', ['id' => $b]) : url('mededelingen.php'),
+            'cp' => url('mededelingen.php'), // oude columns-tabel ontbreekt in dump
+            'tp' => url('linkies.php'),      // oude tips-tabel ontbreekt in dump
+            'op' => $b > 0 ? url('onderschriften.php', ['id' => $b]) : url('onderschriften.php'),
+            'contact' => url('faq.php', ['tekst' => 'hulp']),
+            default => null,
+        };
+    }
+
+    // Gen 1 (2001-2003): ?onfo=nieuwspart&bericht=3309
+    if ($onfo !== '') {
+        $bericht = (int) ($q['bericht'] ?? $q['klikID'] ?? $q['klikid'] ?? $q['id'] ?? 0);
+        $zoeknaar = trim((string) ($q['zoeknaar'] ?? ''));
+        return match ($onfo) {
+            'nieuwspart', 'archiefpart' => $bericht > 0 ? url('nieuws.php', ['id' => $bericht]) : url('archief.php'),
+            'krachttermenpart' => $bericht > 0 ? url('krachttermen.php', ['id' => $bericht]) : url('krachttermen.php'),
+            'krachttermen' => url('krachttermen.php'),
+            'onderschrift', 'onderschriftpart' => $bericht > 0 ? url('onderschriften.php', ['id' => $bericht]) : url('onderschriften.php'),
+            'columnpart', 'columns' => url('mededelingen.php'), // oude columns-tabel ontbreekt in dump
+            'tipspart', 'tips' => url('linkies.php'),           // oude tips-tabel ontbreekt in dump
+            'archief' => url('archief.php'),
+            'zoeken' => $zoeknaar !== '' ? url('zoeken.php', ['q' => $zoeknaar]) : url('zoeken.php'),
+            default => null,
+        };
+    }
+
+    return null;
+}
+
+/**
+ * Valideer of een externe URL veilig is (alleen http/https/mailto).
+ */
+function safe_url(?string $raw): ?string
+{
+    $raw = trim((string) ($raw ?? ''));
+    if ($raw === '') {
+        return null;
+    }
+    if (!preg_match('#^(?:https?://|mailto:|/)#i', $raw)) {
+        if (str_contains($raw, '.') && !str_contains($raw, ' ') && !str_contains($raw, ':')) {
+            $raw = 'http://' . $raw;
+        } else {
+            return null;
+        }
+    }
+    // Herschrijf oude ballenbak.net / ballenbak.f2s.com interne links naar eigen routes
+    $rewritten = rewrite_legacy_ballenbak_url($raw);
+    if ($rewritten !== null) {
+        return $rewritten;
+    }
+    return $raw;
+}
+
+/**
+ * CSRF helpers.
+ */
+function csrf_token(): string
+{
+    if (empty($_SESSION['_csrf_token']) || !is_string($_SESSION['_csrf_token'])) {
+        $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['_csrf_token'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
+}
+
+function verify_csrf(?string $token = null): bool
+{
+    $token = $token ?? ($_POST['_csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if (!is_string($token) || $token === '' || empty($_SESSION['_csrf_token'])) {
+        return false;
+    }
+    return hash_equals($_SESSION['_csrf_token'], $token);
+}
+
+/**
+ * Flash berichten (eenmalige meldingen na redirect).
+ */
+function flash(string $type, string $message): void
+{
+    $_SESSION['_flash'][] = ['type' => $type, 'message' => $message];
+}
+
+function get_flashes(): array
+{
+    $flashes = $_SESSION['_flash'] ?? [];
+    unset($_SESSION['_flash']);
+    return is_array($flashes) ? $flashes : [];
+}
+
+/**
+ * JSON response helper voor AJAX endpoints.
+ */
+function json_response(array $payload, int $status = 200): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+/**
+ * Check of request een AJAX request is.
+ */
+function is_ajax(): bool
+{
+    return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+}
+
+/**
+ * Statuslabels voor `frontpage.status`.
+ */
+function frontpage_status_label(int $status): string
+{
+    return match ($status) {
+        0 => 'Mededeling',
+        1 => 'Update / Status',
+        2 => 'Column / Actie',
+        3 => 'Archiefbericht',
+        default => 'Bericht',
+    };
+}
+
+/**
+ * Rang-label voor `gebruikers.rang`.
+ */
+function user_rang_label(?string $rang): string
+{
+    return match ($rang) {
+        'a' => 'Opperbal (Admin)',
+        'u' => 'Redacteur',
+        default => 'Bal',
+    };
+}
+
+/**
+ * Veilig IP-block check.
+ */
+function is_ip_blocked(string $ip): bool
+{
+    try {
+        $stmt = db()->prepare('SELECT 1 FROM ipblock WHERE IP = ? LIMIT 1');
+        $stmt->execute([$ip]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+/**
+ * Eenvoudige deterministische paginatiegegevens.
+ */
+function pagination_meta(int $total, int $perPage, int $currentPage): array
+{
+    $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
+    $currentPage = max(1, min($currentPage, $totalPages));
+    return [
+        'total' => $total,
+        'per_page' => $perPage,
+        'page' => $currentPage,
+        'total_pages' => $totalPages,
+        'offset' => ($currentPage - 1) * $perPage,
+    ];
+}

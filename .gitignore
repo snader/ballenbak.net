@@ -1,0 +1,33 @@
+# Originele bronbestanden & backups (lokaal bewaren, niet in git)
+/sources/
+
+# Database dump met historische data & gebruikers (niet in git)
+# Functionele migratie sql/upgrade_modern.sql blijft wel getracked.
+/ballenbak.sql
+/*.sql
+/*.sql.gz
+/*.zip
+
+# Media & afbeeldingen (lokaal bewaren of apart deployen)
+/assets/fotos/
+/assets/images/*
+!/assets/images/onderschriften/
+/assets/images/onderschriften/*
+!/assets/images/onderschriften/README.txt
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.bmp
+*.ico
+
+# Lokale productieconfiguratie (bevat wachtwoorden)
+config/config.local.php
+
+# OS / Windows / WSL artefacten
+Thumbs.db
+*:Zone.Identifier
+.DS_Store
+*.swp
+*~
