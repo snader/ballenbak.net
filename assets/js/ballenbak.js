@@ -158,6 +158,85 @@
             target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
 
+        // Negatieve reacties worden standaard ingeklapt.
+        $(document).on('click', '.js-negative-toggle', function () {
+            var $btn = $(this);
+            var $article = $btn.closest('.bb-reaction');
+            var $body = $article.find('.bb-reaction-body');
+            var open = $btn.attr('aria-expanded') !== 'true';
+            $btn.attr('aria-expanded', open ? 'true' : 'false');
+            $body.prop('hidden', !open);
+        });
+
+        // Moderatie zonder paginareload.
+        $(document).on('change', '.js-moderate-reaction', function () {
+            var $select = $(this);
+            var $article = $select.closest('.bb-reaction');
+            $select.prop('disabled', true);
+            $.ajax({
+                url: '/api/reactie_modereren.php',
+                method: 'POST',
+                dataType: 'json',
+                data: {
+                    bron: $select.attr('data-bron'),
+                    id: $select.attr('data-id'),
+                    punten: $select.val()
+                }
+            })
+                .done(function (res) {
+                    if (!res || !res.ok) {
+                        window.alert((res && res.error) || 'Moderatie mislukt.');
+                        return;
+                    }
+                    var score = parseInt(res.score, 10);
+                    $article.attr('data-score', score);
+                    var $balls = $article.find('.js-reaction-balls');
+                    var meatballUrls = ['/assets/images/meatball1.png', '/assets/images/meatball2.png'];
+                    var visible = Math.max(0, Math.min(score, 3));
+                    var ballTitle = score + (score === 1 ? ' balletje' : ' balletjes');
+                    var html = score > 3 ? '<span class="bb-over-three">&gt;</span>' : '';
+                    for (var i = 0; i < visible; i++) {
+                        var imageUrl = meatballUrls[Math.floor(Math.random() * meatballUrls.length)];
+                        html += '<img class="bb-meatball" src="' + imageUrl + '" alt="" aria-hidden="true" title="' + ballTitle + '">';
+                    }
+                    if (score > 0) {
+                        if (!$balls.length) {
+                            $article.find('.bb-reaction-meta > span').first().append(
+                                ' <span class="bb-reaction-balls js-reaction-balls" title="' + ballTitle + '">' + html + '</span>'
+                            );
+                        } else {
+                            $balls.attr('title', ballTitle).html(html);
+                        }
+                    } else {
+                        $balls.remove();
+                    }
+
+                    var $body = $article.find('.bb-reaction-body');
+                    var $toggle = $article.find('.js-negative-toggle');
+                    if (score < 0) {
+                        if (!$toggle.length) {
+                            $toggle = $('<button type="button" class="bb-negative-toggle js-negative-toggle" aria-expanded="false">Reactie tonen</button>');
+                            $article.find('.bb-reaction-meta').after($toggle);
+                        } else {
+                            $toggle.text('Reactie tonen');
+                        }
+                        $toggle.attr('aria-expanded', 'false');
+                        $body.prop('hidden', true);
+                        $article.addClass('is-negative-collapsed');
+                    } else {
+                        $toggle.remove();
+                        $body.prop('hidden', false);
+                        $article.removeClass('is-negative-collapsed');
+                    }
+                })
+                .fail(function (xhr) {
+                    window.alert((xhr.responseJSON && xhr.responseJSON.error) || 'Moderatie mislukt.');
+                })
+                .always(function () {
+                    $select.prop('disabled', false);
+                });
+        });
+
         // 8. Reactie plaatsen via AJAX
         $('.js-reaction-form').on('submit', function (e) {
             e.preventDefault();

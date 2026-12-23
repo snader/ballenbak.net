@@ -171,12 +171,13 @@ function get_reactions(string $onderdeel, int $onderdeelId): array
     if ($onderdeel === 'n') {
         $sql = "
             SELECT r.ID, r.reactie, r.onderdeel, r.onderdeelID, r.schrijver, r.schrijverID,
-                   r.datum, r.tijd, r.bron_tabel, g.nickname AS user_nickname, g.rang AS user_rang
+                   r.datum, r.tijd, r.bron_tabel, COALESCE(r.ballen, 1) AS ballen,
+                   g.nickname AS user_nickname, g.rang AS user_rang
             FROM (
-                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, tijd, 'reacties' AS bron_tabel
+                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, tijd, ballen, 'reacties' AS bron_tabel
                 FROM reacties WHERE onderdeel = 'n' AND onderdeelID = ?
                 UNION ALL
-                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, tijd, 'archief_reacties' AS bron_tabel
+                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, tijd, ballen, 'archief_reacties' AS bron_tabel
                 FROM archief_reacties WHERE onderdeel = 'n' AND onderdeelID = ?
             ) r
             LEFT JOIN gebruikers g ON g.ID = r.schrijverID
@@ -189,7 +190,7 @@ function get_reactions(string $onderdeel, int $onderdeelId): array
 
     $sql = "
         SELECT r.ID, r.reactie, r.onderdeel, r.onderdeelID, r.schrijver, r.schrijverID,
-               r.datum, r.tijd, 'reacties' AS bron_tabel, g.nickname AS user_nickname, g.rang AS user_rang
+               r.datum, r.tijd, r.ballen, 'reacties' AS bron_tabel, g.nickname AS user_nickname, g.rang AS user_rang
         FROM reacties r
         LEFT JOIN gebruikers g ON g.ID = r.schrijverID
         WHERE r.onderdeel = ? AND r.onderdeelID = ?
@@ -239,8 +240,8 @@ function add_reaction(string $onderdeel, int $onderdeelId, string $body, string 
 
     $pdo = db();
     $stmt = $pdo->prepare(
-        'INSERT INTO reacties (reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, email, tijd)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO reacties (reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, email, tijd, ballen)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'
     );
     $stmt->execute([$body, $onderdeel, $onderdeelId, $authorName, $authorId, $datum, mb_substr($email, 0, 150, 'UTF-8'), $tijd]);
     $newId = (int) $pdo->lastInsertId();

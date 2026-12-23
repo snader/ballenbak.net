@@ -24,7 +24,7 @@ function current_user(): ?array
 
     $stmt = db()->prepare(
         'SELECT ID, nickname, email, zichtbaar, actief, rang, woonplaats, homepage,
-                geboortejaar, geslacht, opmerking, totaal, stemmen, tijd, vraag, rechten, nb
+                geboortejaar, geslacht, opmerking, totaal, stemmen, tijd, vraag, rechten, nb, ballen
          FROM gebruikers WHERE ID = ? LIMIT 1'
     );
     $stmt->execute([$uid]);
@@ -95,7 +95,7 @@ function attempt_login(string $identifier, string $password): array
     }
 
     $stmt = db()->prepare(
-        'SELECT ID, nickname, wachtwoord, email, actief, rang
+        'SELECT ID, nickname, wachtwoord, email, actief, rang, tijd, ballen, laatste_ballen_toekenning
          FROM gebruikers
          WHERE nickname = ? OR email = ?
          ORDER BY actief DESC, ID ASC
@@ -113,14 +113,35 @@ function attempt_login(string $identifier, string $password): array
         return ['ok' => false, 'error' => 'Onbekende bal of onjuist wachtwoord.'];
     }
 
+    $now = time();
+    $previousLogin = (int) $user['tijd'];
+    $ballen = (int) ($user['ballen'] ?? 0);
+
+    // Bij een langdurige afwezigheid wordt een gebruiker met meer dan 10 balletjes gehalveerd.
+    if ($ballen > 10 && $previousLogin > 0 && $now - $previousLogin > 7 * 86400) {
+        $ballen = (int) ceil($ballen / 2);
+    }
+
+    // Maximaal eenmaal per 24 uur; alleen als de vorige login minder dan 48 uur geleden was.
+    $lastAward = (int) ($user['laatste_ballen_toekenning'] ?? 0);
+    if ($previousLogin > 0
+        && $now - $previousLogin <= 48 * 86400
+        && ($lastAward === 0 || $now - $lastAward >= 86400)) {
+        $ballen++;
+    }
+
     // Upgrade wachtwoord direct naar bcrypt/argon2 indien het een legacy formaat was
     if ($check['needs_rehash']) {
         $newHash = password_hash($password, PASSWORD_DEFAULT);
-        $upd = db()->prepare('UPDATE gebruikers SET wachtwoord = ?, tijd = ? WHERE ID = ?');
-        $upd->execute([$newHash, time(), (int) $user['ID']]);
+        $upd = db()->prepare('UPDATE gebruikers SET wachtwoord = ?, tijd = ?, ballen = ?, laatste_ballen_toekenning = ? WHERE ID = ?');
+        $awardAt = ($previousLogin > 0 && $now - $previousLogin <= 48 * 86400
+            && ($lastAward === 0 || $now - $lastAward >= 86400)) ? $now : $lastAward;
+        $upd->execute([$newHash, $now, $ballen, $awardAt, (int) $user['ID']]);
     } else {
-        $upd = db()->prepare('UPDATE gebruikers SET tijd = ? WHERE ID = ?');
-        $upd->execute([time(), (int) $user['ID']]);
+        $upd = db()->prepare('UPDATE gebruikers SET tijd = ?, ballen = ?, laatste_ballen_toekenning = ? WHERE ID = ?');
+        $awardAt = ($previousLogin > 0 && $now - $previousLogin <= 48 * 86400
+            && ($lastAward === 0 || $now - $lastAward >= 86400)) ? $now : $lastAward;
+        $upd->execute([$now, $ballen, $awardAt, (int) $user['ID']]);
     }
 
     // Oude accounts met actief=0 mogen direct opnieuw actief worden na een geldige wachtwoordcheck
@@ -215,8 +236,8 @@ function register_user(array $data): array
     $stmt = db()->prepare(
         'INSERT INTO gebruikers
          (nickname, wachtwoord, email, zichtbaar, actief, ip, rang, woonplaats, homepage,
-          geboortejaar, geslacht, opmerking, checkcode, totaal, stemmen, tijd, vraag, antwoord, rechten, nb)
-         VALUES (?, ?, ?, \'y\', 1, ?, \'\', ?, \'\', \'\', \'\', \'\', NULL, 0, 0, ?, ?, ?, \'000000\', ?)'
+          geboortejaar, geslacht, opmerking, checkcode, totaal, stemmen, tijd, vraag, antwoord, rechten, nb, ballen, laatste_ballen_toekenning)
+         VALUES (?, ?, ?, \'y\', 1, ?, \'\', ?, \'\', \'\', \'\', \'\', NULL, 0, 0, ?, ?, ?, \'000000\', ?, 1, ?)'
     );
     $stmt->execute([
         $nickname,
@@ -228,6 +249,7 @@ function register_user(array $data): array
         mb_substr($vraag, 0, 150, 'UTF-8'),
         $antwoordHash,
         $nb,
+        time(),
     ]);
 
     $newId = (int) db()->lastInsertId();

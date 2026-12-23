@@ -157,6 +157,20 @@ function render_category_image(?string $afb): string
 function render_single_reaction(array $r, bool $allowQuote = true): string
 {
     $id = (int) ($r['ID'] ?? 0);
+    $sourceTable = (($r['bron_tabel'] ?? 'reacties') === 'archief_reacties') ? 'archief_reacties' : 'reacties';
+    $score = (int) ($r['ballen'] ?? 1);
+    $user = current_user();
+    $canModerate = $user !== null
+        && ($user['rang'] === 'a' || (int) ($user['ballen'] ?? 0) >= 25);
+    $ownModeration = null;
+    if ($canModerate && $id > 0) {
+        $stmt = db()->prepare(
+            'SELECT punten FROM reactie_moderaties WHERE bron = ? AND reactieID = ? AND moderatorID = ? LIMIT 1'
+        );
+        $stmt->execute([$sourceTable, $id, (int) $user['ID']]);
+        $ownRow = $stmt->fetchColumn();
+        $ownModeration = $ownRow === false ? null : (int) $ownRow;
+    }
     $rawAuthor = trim((string) ($r['schrijver'] ?? 'Anoniem'));
     $userId = isset($r['schrijverID']) && $r['schrijverID'] !== null ? (int) $r['schrijverID'] : 0;
     $authorHtml = $userId > 0
@@ -180,17 +194,49 @@ function render_single_reaction(array $r, bool $allowQuote = true): string
         $actions .= '<button type="button" class="bb-quote-btn" data-quote="' . e($quoteText) . '" title="Citeer deze reactie">Citeer</button>';
     }
     if (is_admin() && $id > 0) {
-        $sourceTable = (($r['bron_tabel'] ?? 'reacties') === 'archief_reacties') ? 'archief_reacties' : 'reacties';
         $actions .= '<button type="button" class="bb-delete-btn js-delete-reaction" data-id="' . $id . '" data-bron="' . e($sourceTable) . '" title="Verwijder deze reactie (admin)">Verwijder</button>';
     }
+    $moderationHtml = '';
+    if ($canModerate && $id > 0) {
+        $moderationHtml = '<span class="bb-moderation" aria-label="Moderatie"><select class="bb-moderate-select js-moderate-reaction"'
+            . ' data-id="' . $id . '" data-bron="' . e($sourceTable) . '" title="Moderatie">';
+        foreach ([-2, -1, 0, 1, 2] as $points) {
+            $label = $points > 0 ? '+' . $points : (string) $points;
+            $selected = ($ownModeration === $points || ($ownModeration === null && $points === 0)) ? ' selected' : '';
+            $moderationHtml .= '<option value="' . $points . '"' . $selected . '>' . $label . '</option>';
+        }
+        $moderationHtml .= '</select></span>';
+    }
+    $actions .= $moderationHtml;
     $actionsHtml = $actions !== '' ? '<span class="bb-reaction-actions">' . $actions . '</span>' : '';
 
-    return '<article class="bb-reaction" id="r-' . $id . '">'
+    $negative = $score < 0;
+    $collapsedToggle = $negative
+        ? '<button type="button" class="bb-negative-toggle js-negative-toggle" aria-expanded="false">Reactie tonen</button>'
+        : '';
+    $meatballUrls = [
+        resolve_local_asset_url('images', 'meatball1.png') ?: url('assets/images/meatball1.png'),
+        resolve_local_asset_url('images', 'meatball2.png') ?: url('assets/images/meatball2.png'),
+    ];
+    $visibleBalls = min(max($score, 0), 3);
+    $ballHtml = $score > 3 ? '<span class="bb-over-three">&gt;</span>' : '';
+    $ballTitle = $score . ' balletje' . ($score === 1 ? '' : 's');
+    for ($i = 0; $i < $visibleBalls; $i++) {
+        $meatballUrl = $meatballUrls[random_int(0, 1)];
+        $ballHtml .= '<img class="bb-meatball" src="' . e($meatballUrl) . '" alt="" aria-hidden="true" title="' . e($ballTitle) . '">';
+    }
+    $scoreHtml = $score > 0
+        ? '<span class="bb-reaction-balls js-reaction-balls" title="' . e($ballTitle) . '">' . $ballHtml . '</span>'
+        : '';
+
+    return '<article class="bb-reaction' . ($negative ? ' is-negative-collapsed' : '') . '" id="r-' . $id . '" data-score="' . $score . '" data-bron="' . e($sourceTable) . '">'
         . '<header class="bb-reaction-meta">'
-        . '<span>Reactie door ' . $authorHtml . $rangBadge . ' - ' . e($datum) . $tijdHtml . '</span>'
+        . '<span>Reactie door ' . $authorHtml . $rangBadge . ' - ' . e($datum) . $tijdHtml
+        . ' ' . $scoreHtml . '</span>'
         . $actionsHtml
         . '</header>'
-        . '<div class="bb-reaction-body">' . format_bbcode((string) ($r['reactie'] ?? '')) . '</div>'
+        . $collapsedToggle
+        . '<div class="bb-reaction-body"' . ($negative ? ' hidden' : '') . '>' . format_bbcode((string) ($r['reactie'] ?? '')) . '</div>'
         . '</article>';
 }
 

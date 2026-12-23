@@ -9,6 +9,29 @@ ALTER TABLE `gebruikers`
     MODIFY COLUMN `antwoord` VARCHAR(255) NOT NULL DEFAULT '',
     MODIFY COLUMN `ip` VARCHAR(45) NOT NULL DEFAULT '';
 
+-- Moderatiesysteem: gebruikersballetjes en dagelijkse toekenningen.
+ALTER TABLE `gebruikers`
+    ADD COLUMN IF NOT EXISTS `ballen` INT(11) NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS `laatste_ballen_toekenning` INT(11) NOT NULL DEFAULT 0;
+UPDATE `gebruikers` SET `ballen` = 1 WHERE `ballen` = 0;
+
+-- Reacties beginnen met 1 balletje. Moderatiepunten worden cumulatief opgeslagen.
+ALTER TABLE `reacties`
+    ADD COLUMN IF NOT EXISTS `ballen` INT(11) NOT NULL DEFAULT 1;
+ALTER TABLE `archief_reacties`
+    ADD COLUMN IF NOT EXISTS `ballen` INT(11) NOT NULL DEFAULT 1;
+UPDATE `reacties` SET `ballen` = 1 WHERE `ballen` IS NULL;
+UPDATE `archief_reacties` SET `ballen` = 1 WHERE `ballen` IS NULL;
+
+CREATE TABLE IF NOT EXISTS `reactie_moderaties` (
+    `bron` VARCHAR(20) NOT NULL,
+    `reactieID` INT(11) NOT NULL,
+    `moderatorID` INT(11) NOT NULL,
+    `punten` TINYINT NOT NULL,
+    `gewijzigd_op` INT(11) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`bron`, `reactieID`, `moderatorID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 2. Voeg IP-kolom en pollID toe aan poll_stemmen voor betere herhalingscontrole (anoniem of ingelogd).
 ALTER TABLE `poll_stemmen`
     ADD COLUMN IF NOT EXISTS `pollID` INT(11) NOT NULL DEFAULT 0 AFTER `id`,
