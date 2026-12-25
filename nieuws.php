@@ -24,7 +24,9 @@ $adjacent = get_adjacent_news($id, (string) $article['datum']);
 $sourceUrl = safe_url($article['BronURL'] ?? '');
 $sourceName = trim((string) ($article['Bron'] ?? ''));
 
-render_page_start((string) $article['kop'], 'archief');
+render_page_start((string) $article['kop'], 'archief', [
+    'description' => snippet((string) ($article['nieuws'] ?? ''), 160),
+]);
 ?>
 
 <article class="bb-block">

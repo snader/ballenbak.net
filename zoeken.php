@@ -4,14 +4,15 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/bootstrap.php';
 
 $q = trim((string) ($_GET['q'] ?? ''));
-$scope = in_array($_GET['scope'] ?? 'alles', ['alles', 'nieuws', 'krachttermen', 'mededelingen', 'reacties'], true)
-    ? (string) $_GET['scope']
+$requestedScope = trim((string) ($_GET['scope'] ?? 'alles'));
+$scope = in_array($requestedScope, ['alles', 'nieuws', 'krachttermen', 'mededelingen', 'reacties'], true)
+    ? $requestedScope
     : 'alles';
 
 $results = $q !== '' ? search_ballenbak($q, $scope, 50) : ['nieuws' => [], 'krachttermen' => [], 'mededelingen' => [], 'reacties' => []];
 $totalFound = count($results['nieuws']) + count($results['krachttermen']) + count($results['mededelingen']) + count($results['reacties']);
 
-render_page_start($q !== '' ? 'Zoeken: ' . $q : 'Zoeken', 'home');
+render_page_start($q !== '' ? 'Zoeken: ' . $q : 'Zoeken', 'home', ['robots' => 'noindex,follow']);
 ?>
 
 <section class="bb-block">

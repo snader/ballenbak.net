@@ -87,6 +87,13 @@ function resolve_clean_route(?string $requestPath = null): ?array
         return null;
     }
 
+    if ($trimmed === 'sitemap.xml') {
+        return [
+            'file' => dirname(__DIR__) . '/sitemap.php',
+            'params' => [],
+        ];
+    }
+
     $root = dirname(__DIR__);
     $segments = explode('/', $trimmed);
     $first = strtolower($segments[0]);

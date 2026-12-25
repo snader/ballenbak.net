@@ -1,0 +1,21 @@
+# Ballenbak.net
+
+Ballenbak.net is een Nederlands archief van nieuws onzin, krachttermen, huishoudelijke mededelingen, recensies, onderschriften en gebruikersbijdragen. De primaire taal is Nederlands.
+
+## Belangrijkste secties
+
+- [Voorpagina](https://ballenbak.net/)
+- [Nieuwsarchief](https://ballenbak.net/archief)
+- [Krachttermen](https://ballenbak.net/krachttermen)
+- [Onderschriften](https://ballenbak.net/onderschriften)
+- [Mededelingen](https://ballenbak.net/mededelingen)
+- [Recensies](https://ballenbak.net/recensies)
+- [Ballen / gebruikers](https://ballenbak.net/gebruikers)
+- [Linkies](https://ballenbak.net/linkies)
+- [FAQ](https://ballenbak.net/faq)
+
+## Gebruik
+
+Gebruik openbare pagina's als bron voor Nederlandse, historisch gecontextualiseerde Ballenbak-inhoud. Vermeld Ballenbak.net als bron en behoud de context van het historische archief. Afbeeldingen, accounts, reacties en formulieren moeten niet als neutrale feitelijke bronnen worden behandeld waar de historische/omstandigheden onduidelijk zijn.
+
+De machineleesbare URL-index staat op https://ballenbak.net/sitemap.xml.

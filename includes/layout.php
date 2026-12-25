@@ -6,11 +6,39 @@ declare(strict_types=1);
  * opnieuw opgebouwd met modern responsive CSS Grid & mobiele navigatie.
  */
 
-function render_page_start(string $title, string $activeNav = 'home'): void
+function render_page_start(string $title, string $activeNav = 'home', array $meta = []): void
 {
     $siteName = (string) app_config('app.name', 'ballenbak.net');
     $tagline = (string) app_config('app.tagline', 'onzin met een verlengsnoer');
     $fullTitle = $title === '' ? $siteName . ' — ' . $tagline : $title . ' · ' . $siteName;
+    $description = trim((string) ($meta['description'] ?? ($title === ''
+        ? 'Ballengraps, nieuws, krachttermen, recensies en andere Nederlandse onzin uit het Ballenbak.net archief.'
+        : $title . ' — ' . $tagline . ' op ' . $siteName)));
+    $description = mb_substr($description, 0, 160, 'UTF-8');
+    $robots = trim((string) ($meta['robots'] ?? 'index,follow,max-image-preview:large'));
+    $publicUrl = rtrim((string) app_config('app.public_url', ''), '/');
+    if ($publicUrl === '') {
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        $publicUrl = ($isHttps ? 'https://' : 'http://') . (string) ($_SERVER['HTTP_HOST'] ?? 'ballenbak.net');
+    }
+    $canonicalPath = current_request_path();
+    $canonical = rtrim($publicUrl, '/') . ($canonicalPath === '/' ? '/' : '/' . ltrim($canonicalPath, '/'));
+    $jsonName = $title === '' ? $siteName : $title;
+    $structuredData = [
+        '@context' => 'https://schema.org',
+        '@type' => $activeNav === 'home' ? 'WebSite' : 'WebPage',
+        'name' => $jsonName,
+        'description' => $description,
+        'url' => $canonical,
+    ];
+    if ($activeNav === 'home') {
+        $structuredData['publisher'] = [
+            '@type' => 'Organization',
+            'name' => $siteName,
+            'url' => rtrim($publicUrl, '/') . '/',
+        ];
+    }
     $user = current_user();
 
     $navItems = [
@@ -29,6 +57,20 @@ function render_page_start(string $title, string $activeNav = 'home'): void
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="<?= e($description) ?>">
+    <meta name="robots" content="<?= e($robots) ?>">
+    <link rel="canonical" href="<?= e($canonical) ?>">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="nl_NL">
+    <meta property="og:site_name" content="<?= e($siteName) ?>">
+    <meta property="og:title" content="<?= e($fullTitle) ?>">
+    <meta property="og:description" content="<?= e($description) ?>">
+    <meta property="og:url" content="<?= e($canonical) ?>">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="<?= e($fullTitle) ?>">
+    <meta name="twitter:description" content="<?= e($description) ?>">
+    <link rel="sitemap" type="application/xml" href="<?= e(rtrim($publicUrl, '/') . '/sitemap.xml') ?>">
+    <script type="application/ld+json"><?= json_encode($structuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($fullTitle) ?></title>
     <?php $cssVer = (int) @filemtime(dirname(__DIR__) . '/assets/css/ballenbak.css'); ?>

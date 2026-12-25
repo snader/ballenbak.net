@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+
+Disallow: /login
+Disallow: /register
+Disallow: /activeer
+Disallow: /profiel
+Disallow: /api/
+
+Sitemap: https://ballenbak.net/sitemap.xml

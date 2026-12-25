@@ -11,6 +11,7 @@ $defaults = [
     'app' => [
         'name' => 'ballenbak.net',
         'tagline' => 'onzin met een verlengsnoer',
+        'public_url' => (getenv('IS_DDEV_PROJECT') === 'true' ? '' : 'https://ballenbak.net'),
         'base_url' => '', // leeg = automatisch relatief vanaf docroot
         'timezone' => 'Europe/Amsterdam',
         'debug' => (getenv('IS_DDEV_PROJECT') === 'true'),
