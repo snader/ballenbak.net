@@ -306,17 +306,23 @@ function smilie_picker_list(): array
 }
 
 /**
- * Klein deterministisch retro icoontje voor een nieuwsitem in de headline-lijst (zoals in screenshots).
+ * Klein onderwerp-icoontje voor een nieuwsitem (O(1) lookup als `$icoon` uit de DB komt).
+ * Valt terug op directe topic-classificatie wanneer `$icoon` nog niet gevuld is.
  */
-function news_item_icon(int $id, int $reacties = 0): string
-{
-    if ($reacties >= 25) {
-        return render_smilie_svg('d(*');
+function news_item_icon(
+    int $id,
+    int $reacties = 0,
+    ?string $icoon = null,
+    string $kop = '',
+    string $nieuws = '',
+    ?string $afb = null
+): string {
+    $key = trim((string) ($icoon ?? ''));
+    if ($key !== '' && isset(topic_icon_definitions()[$key])) {
+        return render_topic_icon($key);
     }
-    if ($reacties >= 15) {
-        return render_smilie_svg('l(*');
+    if ($kop !== '' || $nieuws !== '') {
+        return render_topic_icon(classify_news_topic($kop, $nieuws, $afb));
     }
-    $pool = ['c(*', 'b(*', 'c*', 'f(*', 'w(*', 'y(*'];
-    $code = $pool[$id % count($pool)];
-    return render_smilie_svg($code);
+    return render_topic_icon('algemeen');
 }

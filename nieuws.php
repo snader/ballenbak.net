@@ -30,7 +30,14 @@ render_page_start((string) $article['kop'], 'archief');
 <article class="bb-block">
     <h1 class="bb-article-title"><?= e($article['kop']) ?></h1>
     <div class="bb-article-meta">
-        <?= news_item_icon($id, count($reactions)) ?>
+        <?= news_item_icon(
+            $id,
+            count($reactions),
+            isset($article['icoon']) ? (string) $article['icoon'] : null,
+            (string) ($article['kop'] ?? ''),
+            (string) ($article['nieuws'] ?? ''),
+            isset($article['afb']) ? (string) $article['afb'] : null
+        ) ?>
         <span>
             Geschreven door
             <?php if ((int) $article['schrijverID'] > 0): ?>
@@ -78,6 +85,6 @@ render_page_start((string) $article['kop'], 'archief');
     </div>
 </nav>
 
-<?= render_reactions_section('n', $id, $reactions) ?>
+<?= render_reactions_section('n', $id, $reactions, (string) ($article['datum'] ?? '')) ?>
 
 <?php render_page_end(); ?>

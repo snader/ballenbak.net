@@ -9,6 +9,28 @@ if ($legacyTarget !== null) {
     redirect($legacyTarget);
 }
 
+// Dispatch clean URLs (bijv. /krachttermen/uit-je-snaar-jodelen, /nieuws/<titel>, /faq/disclaimer, /api/headlines)
+$cleanRoute = resolve_clean_route();
+if ($cleanRoute !== null) {
+    if (!empty($cleanRoute['not_found'])) {
+        http_response_code(404);
+        render_page_start('Pagina niet gevonden', 'home');
+        echo render_section_header('404 — Niet gevonden');
+        echo '<p>Deze pagina bestaat niet (meer) in de Ballenbak.</p>';
+        echo '<p><a href="' . e(url('index.php')) . '">▸ Terug naar de voorpagina</a></p>';
+        render_page_end();
+        exit;
+    }
+    if (!empty($cleanRoute['params'])) {
+        $_GET = array_merge($_GET, $cleanRoute['params']);
+    }
+    if (!defined('BB_ROUTED')) {
+        define('BB_ROUTED', true);
+    }
+    require $cleanRoute['file'];
+    exit;
+}
+
 $options = (array) app_config('app.headlines_options', [10, 20, 30, 50]);
 $defaultLimit = (int) app_config('app.headlines_default', 10);
 $limit = isset($_GET['items']) ? (int) $_GET['items'] : (int) ($_SESSION['_headlines_limit'] ?? $defaultLimit);

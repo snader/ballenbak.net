@@ -47,6 +47,7 @@ function render_page_start(string $title, string $activeNav = 'home'): void
                 ☰ Menu
             </button>
         </div>
+<!-- SPONSOR -->
         <div class="bb-sponsor-banner" aria-label="Sponsor">
             <span class="bb-sponsor-main"><?= e((string) app_config('app.sponsor_name', 'Voorn Multimedia')) ?></span>
             <span class="bb-sponsor-sub"><?= e((string) app_config('app.sponsor_subtitle', 'Sponsor van Ballenbak.net')) ?></span>
@@ -247,7 +248,7 @@ function render_page_end(): void
             <a href="<?= e(url('archief.php')) ?>">Volledig archief</a>
         </div>
         <div class="bb-footer-copy">
-            <strong>ballenbak.net</strong> — onzin met een verlengsnoer · Historisch archief (2001–2007) in een modern PHP/MySQL/jQuery jasje.
+            <strong>Ballenbak.net</strong> — onzin met een verlengsnoer · Historisch archief (2001–2007) en 50ers geneuzel.
         </div>
     </footer>
 </div>

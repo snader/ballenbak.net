@@ -17,6 +17,7 @@ if ($id > 0) {
     }
 
     $onderschriften = get_onderschriften_for_foto($id);
+    $captionsStatus = check_comments_open((string) ($foto['datum'] ?? ''), $onderschriften, 'onderschrift', 'onderschriften');
     $user = current_user();
     render_page_start('Onderschrift: ' . $foto['foto'], 'onderschriften');
     ?>
@@ -48,27 +49,32 @@ if ($id > 0) {
         </div>
 
         <div class="bb-reply-box" id="plaats">
-            <h3 class="bb-reply-title">Onderschrift poneren</h3>
-            <form method="post" action="<?= e(url('api/onderschrift.php')) ?>" class="js-caption-form bb-form">
-                <?= csrf_field() ?>
-                <input type="hidden" name="foto_id" value="<?= $id ?>">
-                <?php if ($user === null): ?>
+            <?php if (!$captionsStatus['open']): ?>
+                <h3 class="bb-reply-title">Onderschriften gesloten</h3>
+                <div class="bb-alert bb-alert-info" style="margin-bottom:0;"><?= e($captionsStatus['reason']) ?></div>
+            <?php else: ?>
+                <h3 class="bb-reply-title">Onderschrift poneren</h3>
+                <form method="post" action="<?= e(url('api/onderschrift.php')) ?>" class="js-caption-form bb-form">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="foto_id" value="<?= $id ?>">
+                    <?php if ($user === null): ?>
+                        <div class="bb-form-row">
+                            <label for="o-naam">Naam</label>
+                            <input id="o-naam" type="text" name="naam" maxlength="50" required placeholder="Jouw nickname">
+                        </div>
+                    <?php else: ?>
+                        <p class="bb-form-note">Ingelogd als <strong><?= e($user['nickname']) ?></strong></p>
+                    <?php endif; ?>
                     <div class="bb-form-row">
-                        <label for="o-naam">Naam</label>
-                        <input id="o-naam" type="text" name="naam" maxlength="50" required placeholder="Jouw nickname">
+                        <label for="o-tekst">Jouw onderschrift</label>
+                        <input id="o-tekst" type="text" name="reactie" maxlength="500" required placeholder="Bijv. 'Is dat effe balen!'">
                     </div>
-                <?php else: ?>
-                    <p class="bb-form-note">Ingelogd als <strong><?= e($user['nickname']) ?></strong></p>
-                <?php endif; ?>
-                <div class="bb-form-row">
-                    <label for="o-tekst">Jouw onderschrift</label>
-                    <input id="o-tekst" type="text" name="reactie" maxlength="500" required placeholder="Bijv. 'Is dat effe balen!'">
-                </div>
-                <div class="bb-form-actions">
-                    <button type="submit" class="bb-btn bb-btn-primary">Poneer onderschrift!</button>
-                    <span class="bb-form-status js-caption-status" role="status" aria-live="polite"></span>
-                </div>
-            </form>
+                    <div class="bb-form-actions">
+                        <button type="submit" class="bb-btn bb-btn-primary">Poneer onderschrift!</button>
+                        <span class="bb-form-status js-caption-status" role="status" aria-live="polite"></span>
+                    </div>
+                </form>
+            <?php endif; ?>
         </div>
     </section>
     <?php

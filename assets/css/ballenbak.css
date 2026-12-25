@@ -647,7 +647,8 @@ img {
     color: #4b5563;
 }
 
-.bb-smilie {
+.bb-smilie,
+.bb-topic-icon {
     display: inline-block;
     vertical-align: -3px;
     width: 16px;

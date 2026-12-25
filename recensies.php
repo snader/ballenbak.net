@@ -35,7 +35,7 @@ if ($id > 0) {
         <?= render_archive_disclaimer($rec['datum'] ?? null) ?>
     </article>
 
-    <?= render_reactions_section('r', $id, $reactions) ?>
+    <?= render_reactions_section('r', $id, $reactions, (string) ($rec['datum'] ?? '')) ?>
     <?php
     render_page_end();
     exit;

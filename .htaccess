@@ -1,0 +1,18 @@
+# Ballenbak.net — Apache clean URL rewrite config
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Blokkeer toegang tot verborgen bestanden (.git, .env, etc.) behalve .well-known
+    RewriteRule ^\.(?!well-known/) - [F,L]
+
+    # Blokkeer directe toegang tot SQL dumps en configuratiebestanden
+    RewriteRule \.(sql|bak|conf|dist|ini|log|sh)$ - [F,L]
+
+    # Bestaande bestanden en mappen direct serveren
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Alle overige clean URLs via index.php router laten lopen
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>

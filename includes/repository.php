@@ -17,13 +17,15 @@ function get_latest_news(int $limit = 10, int $offset = 0): array
     $limit = max(1, min($limit, 100));
     $offset = max(0, $offset);
 
+    $icoonSelect = news_icoon_column_exists() ? 'icoon' : 'NULL AS icoon';
+
     $sql = "
-        SELECT n.ID, n.kop, n.datum, n.schrijverID, n.Bron, n.BronURL, n.reacties,
+        SELECT n.ID, n.kop, n.datum, n.schrijverID, n.Bron, n.BronURL, n.reacties, n.icoon,
                n.bron_tabel, COALESCE(g.nickname, 'Redactie') AS schrijver
         FROM (
-            SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, 'nieuws' AS bron_tabel FROM nieuws
+            SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, {$icoonSelect}, 'nieuws' AS bron_tabel FROM nieuws
             UNION ALL
-            SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, 'archief' AS bron_tabel FROM archief_nieuws
+            SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, {$icoonSelect}, 'archief' AS bron_tabel FROM archief_nieuws
         ) n
         LEFT JOIN gebruikers g ON g.ID = n.schrijverID
         ORDER BY n.datum DESC, n.ID DESC
@@ -59,10 +61,12 @@ function get_news_archive(array $filters, int $limit, int $offset): array
 
     $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
+    $icoonSelect = news_icoon_column_exists() ? 'icoon' : 'NULL AS icoon';
+
     $baseUnion = "
-        SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, 'nieuws' AS bron_tabel FROM nieuws
+        SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, {$icoonSelect}, 'nieuws' AS bron_tabel FROM nieuws
         UNION ALL
-        SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, 'archief' AS bron_tabel FROM archief_nieuws
+        SELECT ID, kop, datum, schrijverID, Bron, BronURL, reacties, {$icoonSelect}, 'archief' AS bron_tabel FROM archief_nieuws
     ";
 
     $countStmt = db()->prepare("SELECT COUNT(*) FROM ({$baseUnion}) n {$whereSql}");
@@ -239,6 +243,33 @@ function add_reaction(string $onderdeel, int $onderdeelId, string $body, string 
     $authorName = mb_substr(trim($authorName) !== '' ? trim($authorName) : 'Anoniem', 0, 50, 'UTF-8');
 
     $pdo = db();
+
+    // Controleer of reageren op dit item nog is toegestaan (2026- & 2-maanden/14-dagen regel)
+    $parentDatum = null;
+    if ($onderdeel === 'n') {
+        $parent = get_news_by_id($onderdeelId);
+        $parentDatum = $parent ? (string) ($parent['datum'] ?? '') : null;
+    } elseif ($onderdeel === 'k') {
+        $parent = get_krachtterm_by_id($onderdeelId);
+        $parentDatum = $parent ? (string) ($parent['datum'] ?? '') : null;
+    } elseif ($onderdeel === 'g') {
+        $parent = get_mededeling_by_id($onderdeelId);
+        $parentDatum = $parent ? (string) ($parent['datum'] ?? '') : null;
+    } elseif ($onderdeel === 'r') {
+        $parent = get_recensie_by_id($onderdeelId);
+        $parentDatum = $parent ? (string) ($parent['datum'] ?? '') : null;
+    }
+
+    if ($parentDatum === null) {
+        return ['ok' => false, 'error' => 'Dit bericht bestaat niet (meer).'];
+    }
+
+    $existingReactions = get_reactions($onderdeel, $onderdeelId);
+    $commentStatus = check_comments_open($parentDatum, $existingReactions, 'reactie', 'reacties');
+    if (!$commentStatus['open']) {
+        return ['ok' => false, 'error' => $commentStatus['reason']];
+    }
+
     $stmt = $pdo->prepare(
         'INSERT INTO reacties (reactie, onderdeel, onderdeelID, schrijver, schrijverID, datum, email, tijd, ballen)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'
@@ -501,6 +532,13 @@ function add_onderschrift(int $fotoId, string $tekst, string $authorName, string
     if (!$foto) {
         return ['ok' => false, 'error' => 'Foto niet gevonden.'];
     }
+
+    $existing = get_onderschriften_for_foto($fotoId);
+    $commentStatus = check_comments_open((string) ($foto['datum'] ?? ''), $existing, 'onderschrift', 'onderschriften');
+    if (!$commentStatus['open']) {
+        return ['ok' => false, 'error' => $commentStatus['reason']];
+    }
+
     $datum = date('Y-m-d');
     $tijd = date('H:i');
     $authorName = mb_substr(trim($authorName) !== '' ? trim($authorName) : 'Anoniem', 0, 50, 'UTF-8');
@@ -718,12 +756,13 @@ function search_ballenbak(string $query, string $scope = 'alles', int $limit = 4
     $out = ['nieuws' => [], 'krachttermen' => [], 'mededelingen' => [], 'reacties' => []];
 
     if ($scope === 'alles' || $scope === 'nieuws') {
+        $icoonSelect = news_icoon_column_exists() ? 'icoon' : 'NULL AS icoon';
         $stmt = db()->prepare("
-            SELECT n.ID, n.kop, n.datum, n.reacties, n.bron_tabel, COALESCE(g.nickname, 'Redactie') AS schrijver
+            SELECT n.ID, n.kop, n.datum, n.reacties, n.icoon, n.bron_tabel, COALESCE(g.nickname, 'Redactie') AS schrijver
             FROM (
-                SELECT ID, kop, nieuws, datum, schrijverID, reacties, 'nieuws' AS bron_tabel FROM nieuws
+                SELECT ID, kop, nieuws, datum, schrijverID, reacties, {$icoonSelect}, 'nieuws' AS bron_tabel FROM nieuws
                 UNION ALL
-                SELECT ID, kop, nieuws, datum, schrijverID, reacties, 'archief' AS bron_tabel FROM archief_nieuws
+                SELECT ID, kop, nieuws, datum, schrijverID, reacties, {$icoonSelect}, 'archief' AS bron_tabel FROM archief_nieuws
             ) n
             LEFT JOIN gebruikers g ON g.ID = n.schrijverID
             WHERE n.kop LIKE ? OR n.nieuws LIKE ?

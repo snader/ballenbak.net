@@ -10,16 +10,179 @@ function e(?string $value): string
 }
 
 /**
+ * Maak een korte, URL-veilige slug van een itemtitel.
+ */
+function title_slug(string $title): string
+{
+    $title = trim($title);
+    if ($title === '') {
+        return 'item';
+    }
+
+    if (function_exists('iconv')) {
+        $transliterated = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $title);
+        if (is_string($transliterated)) {
+            $title = $transliterated;
+        }
+    }
+    $title = strtolower($title);
+    $title = preg_replace('/[^a-z0-9]+/', '-', $title) ?? '';
+    $title = trim($title, '-');
+    return $title !== '' ? substr($title, 0, 120) : 'item';
+}
+
+/**
+ * IDs en titels voor alle routes met detailpagina's.
+ *
+ * @return array<int, string>
+ */
+function item_titles(string $page): array
+{
+    static $cache = [];
+    if (array_key_exists($page, $cache)) {
+        return $cache[$page];
+    }
+
+    $rows = [];
+    try {
+        $pdo = db();
+        switch ($page) {
+            case 'nieuws':
+                $rows = array_merge(
+                    $pdo->query("SELECT ID, kop AS title FROM archief_nieuws")->fetchAll(),
+                    $pdo->query("SELECT ID, kop AS title FROM nieuws")->fetchAll()
+                );
+                break;
+            case 'krachttermen':
+                $rows = $pdo->query("SELECT ID, krachtterm AS title FROM krachttermen")->fetchAll();
+                break;
+            case 'onderschriften':
+                $rows = $pdo->query("SELECT ID, foto AS title FROM onderschriftfoto")->fetchAll();
+                break;
+            case 'mededelingen':
+                $rows = $pdo->query("SELECT ID, kop AS title FROM frontpage")->fetchAll();
+                break;
+            case 'recensies':
+                $rows = $pdo->query("SELECT ID, kop AS title FROM recencies")->fetchAll();
+                break;
+            case 'gebruikers':
+                $rows = $pdo->query("SELECT ID, nickname AS title FROM gebruikers")->fetchAll();
+                break;
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+
+    $titles = [];
+    foreach ($rows as $row) {
+        $title = (string) ($row['title'] ?? '');
+        if ($page === 'onderschriften') {
+            $title = pathinfo($title, PATHINFO_FILENAME);
+        }
+        $titles[(int) $row['ID']] = $title;
+    }
+    $cache[$page] = $titles;
+    return $titles;
+}
+
+function canonical_item_segment(string $page, int $id): ?string
+{
+    static $cache = [];
+    if (!array_key_exists($page, $cache)) {
+        $titles = item_titles($page);
+        $slugCounts = [];
+        $slugs = [];
+        foreach ($titles as $itemId => $title) {
+            $slug = title_slug($title);
+            $slugs[$itemId] = $slug;
+            $slugCounts[$slug] = ($slugCounts[$slug] ?? 0) + 1;
+        }
+
+        $segments = [];
+        foreach ($slugs as $itemId => $slug) {
+            $segments[$itemId] = ($slugCounts[$slug] ?? 0) > 1
+                ? $slug . '-' . $itemId
+                : $slug;
+        }
+        $cache[$page] = $segments;
+    }
+    return $cache[$page][$id] ?? null;
+}
+
+function resolve_item_id_by_segment(string $page, string $segment): ?int
+{
+    foreach (item_titles($page) as $id => $title) {
+        if (canonical_item_segment($page, $id) === $segment) {
+            return $id;
+        }
+    }
+    return null;
+}
+
+/**
  * URL builder relatief aan app base_url.
+ * Vertaalt interne `.php`-paden automatisch naar schone URL's zonder `.php`:
+ * - index.php → /
+ * - krachttermen.php?id=209 → /krachttermen/<titel>
+ * - faq.php?tekst=disclaimer → /faq/disclaimer
+ * - archief.php?jaar=2003 → /archief?jaar=2003
+ * - api/headlines.php → /api/headlines
  */
 function url(string $path = '', array $params = []): string
 {
     $base = rtrim((string) app_config('app.base_url', ''), '/');
     $path = ltrim($path, '/');
-    $full = $base . '/' . $path;
-    if ($path === '') {
-        $full = $base === '' ? '/' : $base . '/';
+
+    $idPages = [
+        'nieuws.php' => 'nieuws',
+        'krachttermen.php' => 'krachttermen',
+        'onderschriften.php' => 'onderschriften',
+        'mededelingen.php' => 'mededelingen',
+        'recensies.php' => 'recensies',
+        'gebruikers.php' => 'gebruikers',
+    ];
+    $plainPages = [
+        'archief.php' => 'archief',
+        'linkies.php' => 'linkies',
+        'zoeken.php' => 'zoeken',
+        'login.php' => 'login',
+        'register.php' => 'register',
+        'activeer.php' => 'activeer',
+        'profiel.php' => 'profiel',
+    ];
+
+    $lower = strtolower($path);
+    if ($lower === '' || $lower === 'index.php') {
+        $path = '';
+    } elseif (isset($idPages[$lower])) {
+        $slug = $idPages[$lower];
+        $rawId = $params['id'] ?? $params['bericht'] ?? null;
+        if ($rawId !== null && ctype_digit((string) $rawId) && (int) $rawId > 0) {
+            $id = (int) $rawId;
+            $itemSegment = canonical_item_segment($slug, $id) ?? (string) $id;
+            $path = $slug . '/' . $itemSegment;
+            unset($params['id'], $params['bericht']);
+        } else {
+            $path = $slug;
+        }
+    } elseif ($lower === 'faq.php') {
+        $rawTekst = isset($params['tekst']) ? strtolower(trim((string) $params['tekst'])) : '';
+        if ($rawTekst !== '' && preg_match('/^[a-z0-9_]+$/', $rawTekst)) {
+            $path = 'faq/' . $rawTekst;
+            unset($params['tekst']);
+        } else {
+            $path = 'faq';
+        }
+    } elseif (isset($plainPages[$lower])) {
+        $path = $plainPages[$lower];
+    } elseif (str_starts_with($lower, 'api/') && str_ends_with($lower, '.php')) {
+        $path = substr($path, 0, -4);
     }
+
+    $full = $path === ''
+        ? ($base === '' ? '/' : $base . '/')
+        : ($base . '/' . $path);
+
     if (!empty($params)) {
         $full .= '?' . http_build_query($params);
     }
@@ -394,4 +557,95 @@ function pagination_meta(int $total, int $perPage, int $currentPage): array
         'total_pages' => $totalPages,
         'offset' => ($currentPage - 1) * $perPage,
     ];
+}
+
+/**
+ * Bepaal of er nog gereageerd mag worden op een item (nieuws, krachtterm, mededeling,
+ * recensie of onderschriftfoto).
+ *
+ * Regels:
+ * - Alles ouder dan 2026 (`datum < 2026-01-01` of ongeldig): altijd gesloten.
+ * - Vanaf 2026 en niet ouder dan 2 maanden: altijd open.
+ * - Vanaf 2026 en ouder dan 2 maanden: alleen open als er minder dan 5 reacties zijn
+ *   EN (er nog 0 reacties zijn OF de laatste/nieuwste reactie ouder is dan 14 dagen).
+ *
+ * @param array<int, array<string, mixed>> $reactions
+ * @return array{open: bool, reason: string}
+ */
+function check_comments_open(
+    ?string $itemDate,
+    array $reactions = [],
+    string $nounSingular = 'reactie',
+    string $nounPlural = 'reacties'
+): array {
+    $dateStr = substr(trim((string) ($itemDate ?? '')), 0, 10);
+    if ($dateStr === '' || str_starts_with($dateStr, '0000-') || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr)) {
+        return [
+            'open' => false,
+            'reason' => "Het plaatsen van {$nounPlural} is gesloten: dit bericht heeft geen geldige datum vanaf 2026.",
+        ];
+    }
+
+    if ($dateStr < '2026-01-01') {
+        return [
+            'open' => false,
+            'reason' => "Het plaatsen van {$nounPlural} is gesloten: op berichten ouder dan 2026 kan niet meer worden gereageerd.",
+        ];
+    }
+
+    $tz = new DateTimeZone((string) app_config('app.timezone', 'Europe/Amsterdam'));
+    $today = new DateTimeImmutable('today', $tz);
+    $cutoff2Months = $today->modify('-2 months')->format('Y-m-d');
+
+    if ($dateStr >= $cutoff2Months) {
+        return ['open' => true, 'reason' => ''];
+    }
+
+    $count = count($reactions);
+    if ($count >= 5) {
+        return [
+            'open' => false,
+            'reason' => "Het plaatsen van {$nounPlural} is gesloten: dit bericht is ouder dan 2 maanden en heeft al 5 of meer {$nounPlural}.",
+        ];
+    }
+
+    if ($count === 0) {
+        return ['open' => true, 'reason' => ''];
+    }
+
+    $latestTs = null;
+    foreach ($reactions as $r) {
+        $rDate = substr(trim((string) ($r['datum'] ?? '')), 0, 10);
+        if ($rDate === '' || str_starts_with($rDate, '0000-') || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $rDate)) {
+            continue;
+        }
+        $rTime = trim((string) ($r['tijd'] ?? ''));
+        if (!preg_match('/^\d{2}:\d{2}(?::\d{2})?$/', $rTime)) {
+            $rTime = '00:00:00';
+        } elseif (strlen($rTime) === 5) {
+            $rTime .= ':00';
+        }
+        $dt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', "{$rDate} {$rTime}", $tz);
+        if ($dt === false) {
+            continue;
+        }
+        $ts = $dt->getTimestamp();
+        if ($latestTs === null || $ts > $latestTs) {
+            $latestTs = $ts;
+        }
+    }
+
+    if ($latestTs === null) {
+        return ['open' => true, 'reason' => ''];
+    }
+
+    $cutoff14DaysTs = (new DateTimeImmutable('now', $tz))->modify('-14 days')->getTimestamp();
+    if ($latestTs >= $cutoff14DaysTs) {
+        return [
+            'open' => false,
+            'reason' => "Het plaatsen van {$nounPlural} is gesloten: dit bericht is ouder dan 2 maanden en de laatste {$nounSingular} is minder dan 14 dagen oud.",
+        ];
+    }
+
+    return ['open' => true, 'reason' => ''];
 }

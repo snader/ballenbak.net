@@ -50,14 +50,14 @@
             var $container = $('#js-headlines-container');
             $container.css('opacity', '0.5');
 
-            $.getJSON('/api/headlines.php', { items: limit })
+            $.getJSON('/api/headlines', { items: limit })
                 .done(function (res) {
                     if (res && res.ok && res.html) {
                         $container.html(res.html);
                     }
                 })
                 .fail(function () {
-                    window.location.href = '/index.php?items=' + encodeURIComponent(limit);
+                    window.location.href = '/?items=' + encodeURIComponent(limit);
                 })
                 .always(function () {
                     $container.css('opacity', '1');
@@ -174,7 +174,7 @@
             var $article = $select.closest('.bb-reaction');
             $select.prop('disabled', true);
             $.ajax({
-                url: '/api/reactie_modereren.php',
+                url: '/api/reactie_modereren',
                 method: 'POST',
                 dataType: 'json',
                 data: {
@@ -375,7 +375,7 @@
             askConfirm('Weet je zeker dat je deze reactie wilt verwijderen? Dit kan niet ongedaan worden gemaakt.', function () {
                 $btn.prop('disabled', true);
                 $.ajax({
-                    url: '/api/reactie_verwijder.php',
+                    url: '/api/reactie_verwijder',
                     method: 'POST',
                     dataType: 'json',
                     data: {
@@ -419,7 +419,7 @@
             askConfirm('Weet je zeker dat je dit onderschrift wilt verwijderen? Dit kan niet ongedaan worden gemaakt.', function () {
                 $btn.prop('disabled', true);
                 $.ajax({
-                    url: '/api/onderschrift_verwijder.php',
+                    url: '/api/onderschrift_verwijder',
                     method: 'POST',
                     dataType: 'json',
                     data: {

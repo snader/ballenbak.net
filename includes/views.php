@@ -37,7 +37,12 @@ function render_headlines_grouped(array $items): string
         foreach ($rows as $row) {
             $id = (int) $row['ID'];
             $reacties = (int) ($row['reacties'] ?? 0);
-            $icon = news_item_icon($id, $reacties);
+            $icon = news_item_icon(
+                $id,
+                $reacties,
+                isset($row['icoon']) ? (string) $row['icoon'] : null,
+                (string) ($row['kop'] ?? '')
+            );
             $html .= '<li>';
             $html .= $icon . ' ';
             $html .= '<a href="' . e(url('nieuws.php', ['id' => $id])) . '">' . e($row['kop']) . '</a>';
@@ -241,55 +246,64 @@ function render_single_reaction(array $r, bool $allowQuote = true): string
 }
 
 /**
- * Volledige reactiesectie + reactieformulier.
+ * Volledige reactiesectie + reactieformulier (houdt rekening met sluiting op basis van datum).
  */
-function render_reactions_section(string $onderdeel, int $onderdeelId, array $reactions): string
+function render_reactions_section(string $onderdeel, int $onderdeelId, array $reactions, ?string $itemDate = null): string
 {
     $count = count($reactions);
     $user = current_user();
     $allowGuest = (bool) app_config('app.allow_guest_reactions', false);
+    $commentStatus = $itemDate !== null
+        ? check_comments_open($itemDate, $reactions, 'reactie', 'reacties')
+        : ['open' => true, 'reason' => ''];
+    $commentsOpen = $commentStatus['open'];
 
     $html = '<section class="bb-reactions-wrap" id="reacties">';
     $html .= '<h2 class="bb-reactions-heading">▸ Reageer (<span class="js-reaction-count">' . $count . '</span>)</h2>';
     $html .= '<div class="bb-reactions-list" id="js-reactions-list">';
     if ($count === 0) {
-        $html .= '<p class="bb-muted js-empty-reactions">Nog geen reacties. Wees de eerste bal die wat roept!</p>';
+        $html .= '<p class="bb-muted js-empty-reactions">' . ($commentsOpen ? 'Nog geen reacties. Wees de eerste bal die wat roept!' : 'Nog geen reacties geplaatst.') . '</p>';
     } else {
         foreach ($reactions as $r) {
-            $html .= render_single_reaction($r, true);
+            $html .= render_single_reaction($r, $commentsOpen);
         }
     }
     $html .= '</div>';
 
     $html .= '<div class="bb-reply-box" id="reageer">';
-    $html .= '<h3 class="bb-reply-title">Zelf een ponatie plaatsen</h3>';
-
-    if ($user !== null || $allowGuest) {
-        $html .= '<form method="post" action="' . e(url('api/reactie.php')) . '" class="js-reaction-form bb-form">';
-        $html .= csrf_field();
-        $html .= '<input type="hidden" name="onderdeel" value="' . e($onderdeel) . '">';
-        $html .= '<input type="hidden" name="onderdeelID" value="' . $onderdeelId . '">';
-
-        if ($user !== null) {
-            $html .= '<p class="bb-form-note">Ingelogd als <strong>' . e($user['nickname']) . '</strong> · <a href="' . e(url('login.php', ['logout' => 1])) . '">uitloggen</a></p>';
-        } else {
-            $html .= '<div class="bb-form-row"><label for="r-naam">Naam</label><input id="r-naam" type="text" name="naam" maxlength="50" required placeholder="Jouw nickname"></div>';
-        }
-
-        $html .= render_bbcode_toolbar('js-reply-textarea');
-        $html .= '<textarea id="js-reply-textarea" name="reactie" rows="5" maxlength="5000" required placeholder="Typ hier je onzinnige reactie... Gebruik gerust [b]vet[/b], [i]cursief[/i], [q]quote[/q] en smilies zoals c(* of b++!"></textarea>';
-        $html .= '<div class="bb-form-actions">';
-        $html .= '<button type="submit" class="bb-btn bb-btn-primary">Poneer reactie!</button>';
-        $html .= '<span class="bb-form-status js-form-status" role="status" aria-live="polite"></span>';
-        $html .= '</div>';
-        $html .= '</form>';
+    if (!$commentsOpen) {
+        $html .= '<h3 class="bb-reply-title">Reacties gesloten</h3>';
+        $html .= '<div class="bb-alert bb-alert-info" style="margin-bottom:0;">' . e($commentStatus['reason']) . '</div>';
     } else {
-        $html .= '<div class="bb-login-prompt">'
-            . '<p>Om te reageren moet je ingelogd zijn als actieve bal.</p>'
-            . '<p><a class="bb-btn bb-btn-primary" href="' . e(url('login.php', ['next' => $_SERVER['REQUEST_URI'] ?? '/'])) . '">Inloggen</a> '
-            . '<a class="bb-btn" href="' . e(url('activeer.php')) . '">Oud account activeren</a> '
-            . '<a class="bb-btn" href="' . e(url('register.php')) . '">Nieuwe bal registreren</a></p>'
-            . '</div>';
+        $html .= '<h3 class="bb-reply-title">Zelf een ponatie plaatsen</h3>';
+
+        if ($user !== null || $allowGuest) {
+            $html .= '<form method="post" action="' . e(url('api/reactie.php')) . '" class="js-reaction-form bb-form">';
+            $html .= csrf_field();
+            $html .= '<input type="hidden" name="onderdeel" value="' . e($onderdeel) . '">';
+            $html .= '<input type="hidden" name="onderdeelID" value="' . $onderdeelId . '">';
+
+            if ($user !== null) {
+                $html .= '<p class="bb-form-note">Ingelogd als <strong>' . e($user['nickname']) . '</strong> · <a href="' . e(url('login.php', ['logout' => 1])) . '">uitloggen</a></p>';
+            } else {
+                $html .= '<div class="bb-form-row"><label for="r-naam">Naam</label><input id="r-naam" type="text" name="naam" maxlength="50" required placeholder="Jouw nickname"></div>';
+            }
+
+            $html .= render_bbcode_toolbar('js-reply-textarea');
+            $html .= '<textarea id="js-reply-textarea" name="reactie" rows="5" maxlength="5000" required placeholder="Typ hier je onzinnige reactie... Gebruik gerust [b]vet[/b], [i]cursief[/i], [q]quote[/q] en smilies zoals c(* of b++!"></textarea>';
+            $html .= '<div class="bb-form-actions">';
+            $html .= '<button type="submit" class="bb-btn bb-btn-primary">Poneer reactie!</button>';
+            $html .= '<span class="bb-form-status js-form-status" role="status" aria-live="polite"></span>';
+            $html .= '</div>';
+            $html .= '</form>';
+        } else {
+            $html .= '<div class="bb-login-prompt">'
+                . '<p>Om te reageren moet je ingelogd zijn als actieve bal.</p>'
+                . '<p><a class="bb-btn bb-btn-primary" href="' . e(url('login.php', ['next' => $_SERVER['REQUEST_URI'] ?? '/'])) . '">Inloggen</a> '
+                . '<a class="bb-btn" href="' . e(url('activeer.php')) . '">Oud account activeren</a> '
+                . '<a class="bb-btn" href="' . e(url('register.php')) . '">Nieuwe bal registreren</a></p>'
+                . '</div>';
+        }
     }
 
     $html .= '</div></section>';

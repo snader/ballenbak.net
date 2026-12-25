@@ -48,7 +48,14 @@ CREATE TABLE IF NOT EXISTS `meellijst` (
     UNIQUE KEY `uniq_meellijst_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Handige datum- en onderdeel-indexen voor snelle sortering/filtering op 40.000+ reacties.
+-- 4. Onderwerp-icoon kolom (max. 30 vaste categorieën) voor snelle O(1) weergave op homepage/archief.
+--    Vul deze kolom via: php scripts/classify_icons.php of sql/update_nieuws_icoon.sql
+ALTER TABLE `nieuws`
+    ADD COLUMN IF NOT EXISTS `icoon` VARCHAR(24) NULL DEFAULT NULL;
+ALTER TABLE `archief_nieuws`
+    ADD COLUMN IF NOT EXISTS `icoon` VARCHAR(24) NULL DEFAULT NULL;
+
+-- 5. Handige datum- en onderdeel-indexen voor snelle sortering/filtering op 40.000+ reacties.
 CREATE INDEX IF NOT EXISTS `idx_nieuws_datum` ON `nieuws` (`datum`, `ID`);
 CREATE INDEX IF NOT EXISTS `idx_archief_nieuws_datum` ON `archief_nieuws` (`datum`, `ID`);
 CREATE INDEX IF NOT EXISTS `idx_reacties_onderdeel_lookup` ON `reacties` (`onderdeel`, `onderdeelID`, `ID`);
