@@ -19,7 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $homepage = mb_substr(trim((string) ($_POST['homepage'] ?? '')), 0, 75, 'UTF-8');
         $geboortejaar = preg_replace('/[^0-9]/', '', (string) ($_POST['geboortejaar'] ?? ''));
         $geboortejaar = substr((string) $geboortejaar, 0, 4);
-        $geslacht = mb_substr(trim((string) ($_POST['geslacht'] ?? '')), 0, 25, 'UTF-8');
+        $genderOptions = ['Man', 'Medium', 'Vrouw', 'Non-binair', 'In onderhoud', 'Zeg ik liever niet'];
+        $geslacht = trim((string) ($_POST['geslacht'] ?? ''));
+        if (!in_array($geslacht, $genderOptions, true)) {
+            $geslacht = 'Zeg ik liever niet';
+        }
         $opmerking = mb_substr(trim((string) ($_POST['opmerking'] ?? '')), 0, 255, 'UTF-8');
         $zichtbaar = ($_POST['zichtbaar'] ?? 'n') === 'y' ? 'y' : 'n';
         $nb = ($_POST['nb'] ?? 'n') === 'y' ? 'y' : 'n';
@@ -107,7 +111,18 @@ render_page_start('Mijn profiel', 'gebruikers');
             </div>
             <div class="bb-form-row">
                 <label for="p-gender">Geslacht</label>
-                <input id="p-gender" type="text" name="geslacht" value="<?= e($user['geslacht']) ?>" maxlength="25">
+                <?php
+                $genderOptions = ['Man', 'Medium', 'Vrouw', 'Non-binair', 'In onderhoud', 'Zeg ik liever niet'];
+                $currentGender = (string) ($user['geslacht'] ?? '');
+                if (!in_array($currentGender, $genderOptions, true)) {
+                    $currentGender = 'Zeg ik liever niet';
+                }
+                ?>
+                <select id="p-gender" name="geslacht">
+                    <?php foreach ($genderOptions as $genderOption): ?>
+                        <option value="<?= e($genderOption) ?>"<?= $currentGender === $genderOption ? ' selected' : '' ?>><?= e($genderOption) ?></option>
+                    <?php endforeach; ?>
+                </select>
             </div>
         </div>
         <div class="bb-form-row">

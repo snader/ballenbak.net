@@ -743,17 +743,17 @@ function get_public_user_by_id(int $id): ?array
 }
 
 /**
- * Zoeken in nieuws (2001–2006), krachttermen, huishoudelijke mededelingen en reacties.
+ * Zoeken in publieke site-inhoud. Reactietabellen worden bewust niet doorzocht.
  */
 function search_ballenbak(string $query, string $scope = 'alles', int $limit = 40): array
 {
     $q = trim($query);
     if (mb_strlen($q, 'UTF-8') < 2) {
-        return ['nieuws' => [], 'krachttermen' => [], 'mededelingen' => [], 'reacties' => []];
+        return search_empty_results();
     }
     $like = '%' . $q . '%';
     $limit = max(1, min($limit, 100));
-    $out = ['nieuws' => [], 'krachttermen' => [], 'mededelingen' => [], 'reacties' => []];
+    $out = search_empty_results();
 
     if ($scope === 'alles' || $scope === 'nieuws') {
         $icoonSelect = news_icoon_column_exists() ? 'icoon' : 'NULL AS icoon';
@@ -797,23 +797,94 @@ function search_ballenbak(string $query, string $scope = 'alles', int $limit = 4
         $out['mededelingen'] = $stmt->fetchAll();
     }
 
-    if ($scope === 'reacties') {
+    if ($scope === 'alles' || $scope === 'onderschriften') {
         $stmt = db()->prepare("
-            SELECT r.ID, r.reactie, r.onderdeel, r.onderdeelID, r.schrijver, r.datum, r.tijd
-            FROM (
-                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, datum, tijd FROM reacties
-                UNION ALL
-                SELECT ID, reactie, onderdeel, onderdeelID, schrijver, datum, tijd FROM archief_reacties
-            ) r
-            WHERE r.reactie LIKE ? OR r.schrijver LIKE ?
+            SELECT f.ID, f.foto, f.datum, f.bron
+            FROM onderschriftfoto f
+            WHERE f.foto LIKE ? OR f.bron LIKE ?
+            ORDER BY f.datum DESC, f.ID DESC
+            LIMIT {$limit}
+        ");
+        $stmt->execute([$like, $like]);
+        $out['onderschriften'] = $stmt->fetchAll();
+    }
+
+    if ($scope === 'alles' || $scope === 'recensies') {
+        $stmt = db()->prepare("
+            SELECT r.ID, r.kop, r.nieuws, r.datum, COALESCE(g.nickname, 'Redactie') AS schrijver
+            FROM recencies r
+            LEFT JOIN gebruikers g ON g.ID = r.schrijverID
+            WHERE r.kop LIKE ? OR r.nieuws LIKE ?
             ORDER BY r.datum DESC, r.ID DESC
             LIMIT {$limit}
         ");
         $stmt->execute([$like, $like]);
-        $out['reacties'] = $stmt->fetchAll();
+        $out['recensies'] = $stmt->fetchAll();
+    }
+
+    if ($scope === 'alles' || $scope === 'linkies') {
+        $stmt = db()->prepare("
+            SELECT l.ID, l.linknaam, l.link
+            FROM linkies l
+            WHERE l.linknaam LIKE ? OR l.link LIKE ?
+            ORDER BY l.linksort ASC, l.ID ASC
+            LIMIT {$limit}
+        ");
+        $stmt->execute([$like, $like]);
+        $out['linkies'] = $stmt->fetchAll();
+    }
+
+    if ($scope === 'alles' || $scope === 'faq') {
+        $stmt = db()->prepare("
+            SELECT q.ID, q.vraag, q.antwoord
+            FROM faq q
+            WHERE q.active = 'y' AND (q.vraag LIKE ? OR q.antwoord LIKE ?)
+            ORDER BY q.sort DESC, q.ID ASC
+            LIMIT {$limit}
+        ");
+        $stmt->execute([$like, $like]);
+        $out['faq'] = $stmt->fetchAll();
+    }
+
+    if ($scope === 'alles' || $scope === 'teksten') {
+        $stmt = db()->prepare("
+            SELECT t.ID, t.item, t.titel, t.tekst
+            FROM teksten t
+            WHERE t.item LIKE ? OR t.titel LIKE ? OR t.tekst LIKE ?
+            LIMIT {$limit}
+        ");
+        $stmt->execute([$like, $like, $like]);
+        $out['teksten'] = $stmt->fetchAll();
+    }
+
+    if ($scope === 'alles' || $scope === 'gebruikers') {
+        $stmt = db()->prepare("
+            SELECT g.ID, g.nickname, g.woonplaats, g.opmerking
+            FROM gebruikers g
+            WHERE g.zichtbaar = 'y' AND (g.nickname LIKE ? OR g.woonplaats LIKE ? OR g.opmerking LIKE ?)
+            ORDER BY g.nickname ASC
+            LIMIT {$limit}
+        ");
+        $stmt->execute([$like, $like, $like]);
+        $out['gebruikers'] = $stmt->fetchAll();
     }
 
     return $out;
+}
+
+function search_empty_results(): array
+{
+    return [
+        'nieuws' => [],
+        'krachttermen' => [],
+        'mededelingen' => [],
+        'onderschriften' => [],
+        'recensies' => [],
+        'linkies' => [],
+        'faq' => [],
+        'teksten' => [],
+        'gebruikers' => [],
+    ];
 }
 
 /**

@@ -22,19 +22,18 @@ if ($id > 0) {
     render_page_start('Onderschrift: ' . $foto['foto'], 'onderschriften');
     ?>
     <section class="bb-block">
-        <p style="font-size:12px;margin:0 0 8px 0;"><a href="<?= e(url('onderschriften.php')) ?>">« Alle onderschriftfoto's</a></p>
+        <p class="bb-caption-back"><a href="<?= e(url('onderschriften.php')) ?>">« Alle onderschriftfoto's</a></p>
         <?= render_section_header('Dit was geen nieuws / schrijf het onderschrift') ?>
 
         <div style="margin-bottom:14px;">
             <?= render_onderschrift_media($foto) ?>
-            <p class="bb-muted" style="font-size:12px;margin:6px 0 0 0;">
+            <p class="bb-muted bb-caption-meta">
                 Geplaatst op <?= e(format_date_nl($foto['datum'], false, true)) ?>
                 <?php if (!empty($foto['bron'])): ?>
                     · Bron: <?= e($foto['bron']) ?>
                 <?php endif; ?>
-                · Bestandsnaam: <code><?= e($foto['foto']) ?></code>
+
             </p>
-            <?= render_archive_disclaimer($foto['datum'] ?? null) ?>
         </div>
 
         <h2 class="bb-reactions-heading">▸ Geplaatste onderschriften (<span class="js-caption-count"><?= count($onderschriften) ?></span>)</h2>
@@ -76,6 +75,7 @@ if ($id > 0) {
                 </form>
             <?php endif; ?>
         </div>
+        <?= render_archive_disclaimer($foto['datum'] ?? null) ?>
     </section>
     <?php
     render_page_end();
@@ -98,14 +98,15 @@ render_page_start('Dit was geen nieuws', 'onderschriften');
                     <?= e(format_date_nl($f['datum'], true, true)) ?> · <strong><?= (int) $f['aantal_onderschriften'] ?></strong> onderschriften
                 </div>
                 <?php if (!empty($f['laatste_onderschrift'])): ?>
-                    <div style="font-size:12px;font-weight:700;">"<?= e(snippet($f['laatste_onderschrift'], 65)) ?>"</div>
+                    <div class="bb-caption-card-quote">"<?= e(snippet($f['laatste_onderschrift'], 65)) ?>"</div>
                 <?php endif; ?>
-                <div style="font-size:12px;margin-top:auto;">
+                <div class="bb-caption-card-link">
                     <a href="<?= e(url('onderschriften.php', ['id' => (int) $f['ID']])) ?>">▸ Lees alle onderschriften</a>
                 </div>
             </article>
         <?php endforeach; ?>
     </div>
 </section>
+<?= render_archive_disclaimer($fotos[0]['datum'] ?? null, true) ?>
 
 <?php render_page_end(); ?>

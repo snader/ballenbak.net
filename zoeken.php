@@ -5,12 +5,12 @@ require_once __DIR__ . '/includes/bootstrap.php';
 
 $q = trim((string) ($_GET['q'] ?? ''));
 $requestedScope = trim((string) ($_GET['scope'] ?? 'alles'));
-$scope = in_array($requestedScope, ['alles', 'nieuws', 'krachttermen', 'mededelingen', 'reacties'], true)
+$scope = in_array($requestedScope, ['alles', 'nieuws', 'krachttermen', 'mededelingen', 'onderschriften', 'recensies', 'linkies', 'faq', 'teksten', 'gebruikers'], true)
     ? $requestedScope
     : 'alles';
 
-$results = $q !== '' ? search_ballenbak($q, $scope, 50) : ['nieuws' => [], 'krachttermen' => [], 'mededelingen' => [], 'reacties' => []];
-$totalFound = count($results['nieuws']) + count($results['krachttermen']) + count($results['mededelingen']) + count($results['reacties']);
+$results = $q !== '' ? search_ballenbak($q, $scope, 50) : search_empty_results();
+$totalFound = array_sum(array_map('count', $results));
 
 render_page_start($q !== '' ? 'Zoeken: ' . $q : 'Zoeken', 'home', ['robots' => 'noindex,follow']);
 ?>
@@ -21,16 +21,21 @@ render_page_start($q !== '' ? 'Zoeken: ' . $q : 'Zoeken', 'home', ['robots' => '
     <form method="get" action="<?= e(url('zoeken.php')) ?>" class="bb-filter-bar">
         <div class="bb-filter-field" style="flex:1 1 220px;">
             <label for="z-q">Zoekterm</label>
-            <input id="z-q" type="search" name="q" value="<?= e($q) ?>" placeholder="Zoek in nieuws, krachttermen, reacties..." required>
+            <input id="z-q" type="search" name="q" value="<?= e($q) ?>" placeholder="Zoek door de hele Ballenbak..." required>
         </div>
         <div class="bb-filter-field">
             <label for="z-scope">Zoek in</label>
             <select id="z-scope" name="scope">
-                <option value="alles"<?= $scope === 'alles' ? ' selected' : '' ?>>Alles (excl. reacties)</option>
+                <option value="alles"<?= $scope === 'alles' ? ' selected' : '' ?>>Hele site (excl. reacties)</option>
                 <option value="nieuws"<?= $scope === 'nieuws' ? ' selected' : '' ?>>Nieuws (2001–2006)</option>
                 <option value="krachttermen"<?= $scope === 'krachttermen' ? ' selected' : '' ?>>Krachttermen</option>
                 <option value="mededelingen"<?= $scope === 'mededelingen' ? ' selected' : '' ?>>Mededelingen</option>
-                <option value="reacties"<?= $scope === 'reacties' ? ' selected' : '' ?>>Reacties (40.000+)</option>
+                <option value="onderschriften"<?= $scope === 'onderschriften' ? ' selected' : '' ?>>Onderschriftenfoto’s</option>
+                <option value="recensies"<?= $scope === 'recensies' ? ' selected' : '' ?>>Recensies</option>
+                <option value="linkies"<?= $scope === 'linkies' ? ' selected' : '' ?>>Linkies</option>
+                <option value="faq"<?= $scope === 'faq' ? ' selected' : '' ?>>FAQ</option>
+                <option value="teksten"<?= $scope === 'teksten' ? ' selected' : '' ?>>Pagina-teksten</option>
+                <option value="gebruikers"<?= $scope === 'gebruikers' ? ' selected' : '' ?>>Gebruikers</option>
             </select>
         </div>
         <button type="submit" class="bb-btn bb-btn-primary bb-btn-sm">Zoek!</button>
@@ -75,17 +80,58 @@ render_page_start($q !== '' ? 'Zoeken: ' . $q : 'Zoeken', 'home', ['robots' => '
                 </ul>
             <?php endif; ?>
 
-            <?php if (!empty($results['reacties'])): ?>
-                <h2 class="bb-reactions-heading">▸ Reacties (<?= count($results['reacties']) ?>)</h2>
-                <?php foreach ($results['reacties'] as $r): ?>
-                    <article class="bb-reaction">
-                        <div class="bb-reaction-meta">
-                            <span><?= e($r['schrijver']) ?> - <?= e(format_date_nl($r['datum'], true, true)) ?></span>
-                            <a href="<?= e(reaction_target_url((string) $r['onderdeel'], (int) $r['onderdeelID']) . '#r-' . (int) $r['ID']) ?>">Ga naar bericht »</a>
-                        </div>
-                        <div class="bb-reaction-body"><?= e(snippet($r['reactie'], 220)) ?></div>
-                    </article>
-                <?php endforeach; ?>
+            <?php if (!empty($results['onderschriften'])): ?>
+                <h2 class="bb-reactions-heading">▸ Onderschriftenfoto’s (<?= count($results['onderschriften']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['onderschriften'] as $f): ?>
+                        <li><a href="<?= e(url('onderschriften.php', ['id' => (int) $f['ID']])) ?>"><?= e($f['foto']) ?></a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if (!empty($results['recensies'])): ?>
+                <h2 class="bb-reactions-heading">▸ Recensies (<?= count($results['recensies']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['recensies'] as $r): ?>
+                        <li><a href="<?= e(url('recensies.php', ['id' => (int) $r['ID']])) ?>"><?= e($r['kop']) ?></a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if (!empty($results['linkies'])): ?>
+                <h2 class="bb-reactions-heading">▸ Linkies (<?= count($results['linkies']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['linkies'] as $l): ?>
+                        <li><a href="<?= e(url('linkies.php')) ?>"><?= e($l['linknaam']) ?></a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if (!empty($results['faq'])): ?>
+                <h2 class="bb-reactions-heading">▸ FAQ (<?= count($results['faq']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['faq'] as $faq): ?>
+                        <li><a href="<?= e(url('faq.php')) ?>"><?= e($faq['vraag']) ?></a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if (!empty($results['teksten'])): ?>
+                <h2 class="bb-reactions-heading">▸ Pagina-teksten (<?= count($results['teksten']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['teksten'] as $text): ?>
+                        <li><?= e($text['titel'] ?: $text['item']) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if (!empty($results['gebruikers'])): ?>
+                <h2 class="bb-reactions-heading">▸ Gebruikers (<?= count($results['gebruikers']) ?>)</h2>
+                <ul class="bb-headline-list">
+                    <?php foreach ($results['gebruikers'] as $user): ?>
+                        <li><a href="<?= e(url('gebruikers.php', ['id' => (int) $user['ID']])) ?>"><?= e($user['nickname']) ?></a></li>
+                    <?php endforeach; ?>
+                </ul>
             <?php endif; ?>
         <?php endif; ?>
     <?php endif; ?>

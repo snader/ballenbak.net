@@ -113,14 +113,14 @@ function render_onderschrift_item(array $o, bool $isHeadline = false): string
 /**
  * Mini-disclaimer voor historische berichten ouder dan 2027.
  */
-function render_archive_disclaimer(?string $datum): string
+function render_archive_disclaimer(?string $datum, bool $force = false): string
 {
     $dateStr = trim((string) ($datum ?? ''));
-    if ($dateStr === '') {
+    if ($dateStr === '' && !$force) {
         return '';
     }
     $year = (int) substr($dateStr, 0, 4);
-    if ($year >= 2027) {
+    if (!$force && $year >= 2027) {
         return '';
     }
 

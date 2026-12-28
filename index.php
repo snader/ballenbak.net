@@ -72,14 +72,17 @@ render_page_start('', 'home');
 
 <?php if ($foto): ?>
 <section class="bb-block">
-    <?= render_section_header('Dit was geen nieuws / schrijf het onderschrift') ?>
+    <?= render_section_header('Dit was geen nieuws / schrijf de kop / kalk het onderschrift') ?>
     <div class="bb-caption-feature">
         <a href="<?= e(url('onderschriften.php', ['id' => (int) $foto['ID']])) ?>">
             <?= render_onderschrift_media($foto) ?>
         </a>
-        <div>
+        <div class="bb-home-caption-copy">
             <?php if (!empty($foto['laatste_onderschrift'])): ?>
-                <p class="bb-caption-quote">"<?= e($foto['laatste_onderschrift']) ?>"</p>
+                <div class="bb-newspaper-headline bb-home-caption-headline">
+                    <div class="bb-nw-kicker">Laatste kop</div>
+                    <p class="bb-nw-title">"<?= e($foto['laatste_onderschrift']) ?>"</p>
+                </div>
             <?php else: ?>
                 <p class="bb-caption-quote bb-muted">Nog geen onderschrift geplaatst!</p>
             <?php endif; ?>

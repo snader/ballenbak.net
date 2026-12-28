@@ -309,6 +309,40 @@ function format_date_dm(?string $date): string
 }
 
 /**
+ * Korte relatieve datum voor scheidingen in lijsten.
+ */
+function relative_date_label(?string $date): string
+{
+    if (!$date) {
+        return '';
+    }
+
+    $dateOnly = substr($date, 0, 10);
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $dateOnly);
+    $errors = DateTimeImmutable::getLastErrors();
+    if ($parsed === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+        return '';
+    }
+
+    $today = new DateTimeImmutable('today');
+    $diff = (int) round(($today->getTimestamp() - $parsed->getTimestamp()) / 86400);
+    if ($diff === 0) {
+        return 'vandaag';
+    }
+    if ($diff === 1) {
+        return 'gisteren';
+    }
+    if ($diff === 2) {
+        return 'eergisteren';
+    }
+    if ($diff >= 3 && $diff <= 7) {
+        return $diff . ' dagen geleden';
+    }
+
+    return $parsed->format('d-m-Y');
+}
+
+/**
  * Kort tekst af op een leesbaar aantal tekens (zonder BBCode).
  */
 function snippet(?string $text, int $maxLen = 32): string

@@ -2,17 +2,17 @@
 declare(strict_types=1);
 
 /**
- * Hoofdlayout: klassieke Ballenbak.net 3-koloms portal-indeling uit begin 2000,
- * opnieuw opgebouwd met modern responsive CSS Grid & mobiele navigatie.
+ * Hoofdlayout: klassieke Ballenbak.net portal, opgebouwd met modern responsive
+ * CSS Grid en mobiele navigatie.
  */
 
 function render_page_start(string $title, string $activeNav = 'home', array $meta = []): void
 {
-    $siteName = (string) app_config('app.name', 'ballenbak.net');
-    $tagline = (string) app_config('app.tagline', 'onzin met een verlengsnoer');
+    $siteName = (string) app_config('app.name', 'Ballenbak.net');
+    $tagline = (string) app_config('app.tagline', 'Onzin met een verlengsnoer');
     $fullTitle = $title === '' ? $siteName . ' — ' . $tagline : $title . ' · ' . $siteName;
     $description = trim((string) ($meta['description'] ?? ($title === ''
-        ? 'Ballengraps, nieuws, krachttermen, recensies en andere Nederlandse onzin uit het Ballenbak.net archief.'
+        ? 'Ballen, nieuws, krachttermen, recensies en andere Nederlandse onzin uit het Ballenbak.net archief.'
         : $title . ' — ' . $tagline . ' op ' . $siteName)));
     $description = mb_substr($description, 0, 160, 'UTF-8');
     $robots = trim((string) ($meta['robots'] ?? 'index,follow,max-image-preview:large'));
@@ -81,7 +81,7 @@ function render_page_start(string $title, string $activeNav = 'home', array $met
     <header class="bb-topbar">
         <div class="bb-brand-strip">
             <a href="<?= e(url('index.php')) ?>" class="bb-logo">
-                <span class="bb-logo-name">ballenbak<span class="bb-logo-tld">.net</span></span>
+                <span class="bb-logo-name">Ballenbak<span class="bb-logo-tld">.net</span></span>
                 <span class="bb-logo-star" aria-hidden="true">★</span>
                 <span class="bb-logo-tagline"><?= e($tagline) ?></span>
             </a>
@@ -89,11 +89,8 @@ function render_page_start(string $title, string $activeNav = 'home', array $met
                 ☰ Menu
             </button>
         </div>
-<!-- SPONSOR -->
-        <div class="bb-sponsor-banner" aria-label="Sponsor">
-            <span class="bb-sponsor-main"><?= e((string) app_config('app.sponsor_name', 'Voorn Multimedia')) ?></span>
-            <span class="bb-sponsor-sub"><?= e((string) app_config('app.sponsor_subtitle', 'Sponsor van Ballenbak.net')) ?></span>
-        </div>
+<!-- SPONSOR / RECLAME -->
+        <div class="bb-sponsor-banner" aria-label="Sponsor"></div>
     </header>
 
     <nav class="bb-topnav" id="js-topnav" aria-label="Hoofdnavigatie">
@@ -137,7 +134,7 @@ function render_left_sidebar(): void
                     <?php foreach ($news as $n): ?>
                         <li>
                             <span class="bb-mini-date"><?= e(format_date_dm($n['datum'])) ?></span>
-                            <a href="<?= e(url('nieuws.php', ['id' => (int) $n['ID']])) ?>"><?= e(snippet($n['kop'], 28)) ?></a>
+                            <a href="<?= e(url('nieuws.php', ['id' => (int) $n['ID']])) ?>"><?= e(snippet($n['kop'], 42)) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -146,11 +143,21 @@ function render_left_sidebar(): void
             <section class="bb-mini-list-block">
                 <h2 class="bb-mini-heading">Laatste reacties</h2>
                 <ul class="bb-mini-list">
+                    <?php $previousReactionDate = null; ?>
                     <?php foreach ($reactions as $r): ?>
-                        <?php $timeTxt = ($r['tijd'] && $r['tijd'] !== '00:00') ? $r['tijd'] : format_date_dm($r['datum']); ?>
+                        <?php
+                        $reactionDate = substr((string) $r['datum'], 0, 10);
+                        if ($reactionDate !== $previousReactionDate):
+                        ?>
+                            <li class="bb-mini-date-separator" role="separator">
+                                <span><?= e(relative_date_label($reactionDate)) ?></span>
+                            </li>
+                        <?php endif; ?>
+                        <?php $previousReactionDate = $reactionDate; ?>
+                        <?php $timeTxt = trim((string) $r['tijd']) !== '' ? trim((string) $r['tijd']) : '—'; ?>
                         <li>
                             <span class="bb-mini-date"><?= e($timeTxt) ?></span>
-                            <a href="<?= e(reaction_target_url((string) $r['onderdeel'], (int) $r['onderdeelID']) . '#r-' . (int) $r['ID']) ?>"><?= e(snippet($r['reactie'], 28)) ?></a>
+                            <a href="<?= e(reaction_target_url((string) $r['onderdeel'], (int) $r['onderdeelID']) . '#r-' . (int) $r['ID']) ?>"><?= e(snippet($r['reactie'], 42)) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -162,7 +169,7 @@ function render_left_sidebar(): void
                     <?php foreach ($krachttermen as $k): ?>
                         <li>
                             <span class="bb-mini-date"><?= e(format_date_dm($k['datum'])) ?></span>
-                            <a href="<?= e(url('krachttermen.php', ['id' => (int) $k['ID']])) ?>"><?= e(snippet($k['krachtterm'], 26)) ?></a>
+                            <a href="<?= e(url('krachttermen.php', ['id' => (int) $k['ID']])) ?>"><?= e(snippet($k['krachtterm'], 40)) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -174,7 +181,7 @@ function render_left_sidebar(): void
                     <?php foreach ($mededelingen as $m): ?>
                         <li>
                             <span class="bb-mini-date"><?= e(format_date_dm($m['datum'])) ?></span>
-                            <a href="<?= e(url('mededelingen.php', ['id' => (int) $m['ID']])) ?>"><?= e(snippet($m['kop'], 26)) ?></a>
+                            <a href="<?= e(url('mededelingen.php', ['id' => (int) $m['ID']])) ?>"><?= e(snippet($m['kop'], 40)) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -276,7 +283,6 @@ function render_page_end(): void
 {
     ?>
         </main>
-        <?php render_right_sidebar(); ?>
     </div>
 
     <footer class="bb-footer">
