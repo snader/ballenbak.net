@@ -168,73 +168,128 @@
             $body.prop('hidden', !open);
         });
 
-        // Moderatie zonder paginareload.
+        function formatSigned(num) {
+            return num > 0 ? '+' + num : String(num);
+        }
+
+        function formatBallen(num) {
+            return num + (num === 1 ? ' balletje' : ' balletjes');
+        }
+
+        // Moderatie met bevestigingsdialoog en zonder paginareload.
         $(document).on('change', '.js-moderate-reaction', function () {
             var $select = $(this);
             var $article = $select.closest('.bb-reaction');
-            $select.prop('disabled', true);
-            $.ajax({
-                url: '/api/reactie_modereren',
-                method: 'POST',
-                dataType: 'json',
-                data: {
-                    bron: $select.attr('data-bron'),
-                    id: $select.attr('data-id'),
-                    punten: $select.val()
-                }
-            })
-                .done(function (res) {
-                    if (!res || !res.ok) {
-                        window.alert((res && res.error) || 'Moderatie mislukt.');
-                        return;
-                    }
-                    var score = parseInt(res.score, 10);
-                    $article.attr('data-score', score);
-                    var $balls = $article.find('.js-reaction-balls');
-                    var meatballUrls = ['/assets/images/meatball1.png', '/assets/images/meatball2.png'];
-                    var visible = Math.max(0, Math.min(score, 3));
-                    var ballTitle = score + (score === 1 ? ' balletje' : ' balletjes');
-                    var html = score > 3 ? '<span class="bb-over-three">&gt;</span>' : '';
-                    for (var i = 0; i < visible; i++) {
-                        var imageUrl = meatballUrls[Math.floor(Math.random() * meatballUrls.length)];
-                        html += '<img class="bb-meatball" src="' + imageUrl + '" alt="" aria-hidden="true" title="' + ballTitle + '">';
-                    }
-                    if (score > 0) {
-                        if (!$balls.length) {
-                            $article.find('.bb-reaction-meta > span').first().append(
-                                ' <span class="bb-reaction-balls js-reaction-balls" title="' + ballTitle + '">' + html + '</span>'
-                            );
-                        } else {
-                            $balls.attr('title', ballTitle).html(html);
-                        }
-                    } else {
-                        $balls.remove();
-                    }
+            var prevPoints = parseInt($select.attr('data-prev-points'), 10);
+            if (isNaN(prevPoints)) {
+                prevPoints = 0;
+            }
+            var newPoints = parseInt($select.val(), 10);
+            if (isNaN(newPoints) || newPoints === prevPoints) {
+                return;
+            }
+            var currentScore = parseInt($article.attr('data-score'), 10);
+            if (isNaN(currentScore)) {
+                currentScore = 1;
+            }
+            var delta = newPoints - prevPoints;
+            var nextScore = currentScore + delta;
 
-                    var $body = $article.find('.bb-reaction-body');
-                    var $toggle = $article.find('.js-negative-toggle');
-                    if (score < 0) {
-                        if (!$toggle.length) {
-                            $toggle = $('<button type="button" class="bb-negative-toggle js-negative-toggle" aria-expanded="false">Reactie tonen</button>');
-                            $article.find('.bb-reaction-meta').after($toggle);
-                        } else {
-                            $toggle.text('Reactie tonen');
+            var message;
+            if (prevPoints === 0) {
+                message = 'Weet je zeker dat je ' + formatSigned(newPoints) + ' wilt geven? '
+                    + 'Deze reactie gaat van ' + formatBallen(currentScore) + ' naar ' + formatBallen(nextScore) + '.';
+            } else {
+                message = 'Weet je zeker dat je je moderatie wilt wijzigen van ' + formatSigned(prevPoints)
+                    + ' naar ' + formatSigned(newPoints) + ' (verschil: ' + formatSigned(delta) + ')? '
+                    + 'Deze reactie gaat van ' + formatBallen(currentScore) + ' naar ' + formatBallen(nextScore) + '.';
+            }
+            if (nextScore < 0) {
+                message += ' De reactie wordt standaard ingeklapt.';
+            }
+
+            function revertSelect() {
+                $select.val(String(prevPoints));
+            }
+
+            askConfirm(
+                message,
+                function () {
+                    $select.prop('disabled', true);
+                    $.ajax({
+                        url: '/api/reactie_modereren',
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            bron: $select.attr('data-bron'),
+                            id: $select.attr('data-id'),
+                            punten: newPoints
                         }
-                        $toggle.attr('aria-expanded', 'false');
-                        $body.prop('hidden', true);
-                        $article.addClass('is-negative-collapsed');
-                    } else {
-                        $toggle.remove();
-                        $body.prop('hidden', false);
-                        $article.removeClass('is-negative-collapsed');
-                    }
-                })
-                .fail(function (xhr) {
-                    window.alert((xhr.responseJSON && xhr.responseJSON.error) || 'Moderatie mislukt.');
-                })
-                .always(function () {
-                    $select.prop('disabled', false);
-                });
+                    })
+                        .done(function (res) {
+                            if (!res || !res.ok) {
+                                revertSelect();
+                                window.alert((res && res.error) || 'Moderatie mislukt.');
+                                return;
+                            }
+                            var score = parseInt(res.score, 10);
+                            var savedPoints = parseInt(res.punten, 10);
+                            $select.attr('data-prev-points', String(savedPoints)).val(String(savedPoints));
+                            $article.attr('data-score', score);
+                            var $balls = $article.find('.js-reaction-balls');
+                            var meatballUrls = ['/assets/images/meatball1.png', '/assets/images/meatball2.png'];
+                            var visible = Math.max(0, Math.min(score, 3));
+                            var ballTitle = formatBallen(score);
+                            var html = score > 3 ? '<span class="bb-over-three">&gt;</span>' : '';
+                            for (var i = 0; i < visible; i++) {
+                                var imageUrl = meatballUrls[Math.floor(Math.random() * meatballUrls.length)];
+                                html += '<img class="bb-meatball" src="' + imageUrl + '" alt="" aria-hidden="true" title="' + ballTitle + '">';
+                            }
+                            if (score > 0) {
+                                if (!$balls.length) {
+                                    $article.find('.bb-reaction-meta > span').first().append(
+                                        ' <span class="bb-reaction-balls js-reaction-balls" title="' + ballTitle + '">' + html + '</span>'
+                                    );
+                                } else {
+                                    $balls.attr('title', ballTitle).html(html);
+                                }
+                            } else {
+                                $balls.remove();
+                            }
+
+                            var $body = $article.find('.bb-reaction-body');
+                            var $toggle = $article.find('.js-negative-toggle');
+                            if (score < 0) {
+                                if (!$toggle.length) {
+                                    $toggle = $('<button type="button" class="bb-negative-toggle js-negative-toggle" aria-expanded="false">Reactie tonen</button>');
+                                    $article.find('.bb-reaction-meta').after($toggle);
+                                } else {
+                                    $toggle.text('Reactie tonen');
+                                }
+                                $toggle.attr('aria-expanded', 'false');
+                                $body.prop('hidden', true);
+                                $article.addClass('is-negative-collapsed');
+                            } else {
+                                $toggle.remove();
+                                $body.prop('hidden', false);
+                                $article.removeClass('is-negative-collapsed');
+                            }
+                        })
+                        .fail(function (xhr) {
+                            revertSelect();
+                            window.alert((xhr.responseJSON && xhr.responseJSON.error) || 'Moderatie mislukt.');
+                        })
+                        .always(function () {
+                            $select.prop('disabled', false);
+                        });
+                },
+                {
+                    title: 'Moderatie bevestigen',
+                    okText: 'Bevestigen',
+                    okClass: 'bb-btn-primary',
+                    onCancel: revertSelect
+                }
+            );
         });
 
         // 8. Reactie plaatsen via AJAX
@@ -322,17 +377,30 @@
         });
 
         // Bevestigingsdialoog (echte modal i.p.v. window.confirm, met fallback)
-        function askConfirm(message, onConfirm) {
+        function askConfirm(message, onConfirm, options) {
+            var opts = options || {};
+            var title = opts.title || 'Bevestiging';
+            var okText = opts.okText || 'Ja, verwijderen';
+            var okClass = opts.okClass || 'bb-btn-danger';
+            var onCancel = typeof opts.onCancel === 'function' ? opts.onCancel : null;
+
             var dialog = document.getElementById('js-confirm-dialog');
             if (!dialog || typeof dialog.showModal !== 'function') {
                 if (window.confirm(message)) {
                     onConfirm();
+                } else if (onCancel) {
+                    onCancel();
                 }
                 return;
             }
-            var $msg = $('#js-confirm-message').text(message);
-            var $ok = $('#js-confirm-ok');
+            $('#js-confirm-title').text(title);
+            $('#js-confirm-message').text(message);
+            var $ok = $('#js-confirm-ok')
+                .removeClass('bb-btn-danger bb-btn-primary')
+                .addClass(okClass)
+                .text(okText);
             var $cancel = $('#js-confirm-cancel');
+            var settled = false;
 
             function cleanup() {
                 $ok.off('click.bbconfirm');
@@ -343,20 +411,31 @@
                 }
             }
 
+            function handleCancel() {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                cleanup();
+                if (onCancel) {
+                    onCancel();
+                }
+            }
+
             $ok.off('click.bbconfirm').on('click.bbconfirm', function () {
+                if (settled) {
+                    return;
+                }
+                settled = true;
                 cleanup();
                 onConfirm();
             });
-            $cancel.off('click.bbconfirm').on('click.bbconfirm', function () {
-                cleanup();
-            });
+            $cancel.off('click.bbconfirm').on('click.bbconfirm', handleCancel);
             $(dialog).off('cancel.bbconfirm click.bbconfirm')
-                .on('cancel.bbconfirm', function () {
-                    cleanup();
-                })
+                .on('cancel.bbconfirm', handleCancel)
                 .on('click.bbconfirm', function (e) {
                     if (e.target === dialog) {
-                        cleanup();
+                        handleCancel();
                     }
                 });
 

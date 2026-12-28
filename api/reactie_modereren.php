@@ -31,12 +31,13 @@ if ($id <= 0 || !in_array($points, [-2, -1, 0, 1, 2], true)) {
 
 $pdo = db();
 $table = $source;
-$stmt = $pdo->prepare("SELECT ballen FROM {$table} WHERE ID = ? LIMIT 1");
+$stmt = $pdo->prepare("SELECT ballen, schrijverID FROM {$table} WHERE ID = ? LIMIT 1");
 $stmt->execute([$id]);
 $reaction = $stmt->fetch();
 if (!$reaction) {
     json_response(['ok' => false, 'error' => 'Reactie niet gevonden.'], 404);
 }
+$authorId = isset($reaction['schrijverID']) && $reaction['schrijverID'] !== null ? (int) $reaction['schrijverID'] : 0;
 
 $stmt = $pdo->prepare(
     'SELECT punten FROM reactie_moderaties WHERE bron = ? AND reactieID = ? AND moderatorID = ? LIMIT 1'
@@ -61,6 +62,10 @@ try {
     $delta = $points - ($oldPoints ?? 0);
     $updateScore = $pdo->prepare("UPDATE {$table} SET ballen = COALESCE(ballen, 1) + ? WHERE ID = ?");
     $updateScore->execute([$delta, $id]);
+    if ($delta !== 0 && $authorId > 0) {
+        $updateAuthorBalls = $pdo->prepare('UPDATE gebruikers SET ballen = COALESCE(ballen, 1) + ? WHERE ID = ?');
+        $updateAuthorBalls->execute([$delta, $authorId]);
+    }
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {

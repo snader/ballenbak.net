@@ -199,12 +199,19 @@ function render_single_reaction(array $r, bool $allowQuote = true): string
         $actions .= '<button type="button" class="bb-quote-btn" data-quote="' . e($quoteText) . '" title="Citeer deze reactie">Citeer</button>';
     }
     if (is_admin() && $id > 0) {
-        $actions .= '<button type="button" class="bb-delete-btn js-delete-reaction" data-id="' . $id . '" data-bron="' . e($sourceTable) . '" title="Verwijder deze reactie (admin)">Verwijder</button>';
+        $trashSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            . '<path d="M3 6h18"/>'
+            . '<path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>'
+            . '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'
+            . '<path d="M10 11v6"/>'
+            . '<path d="M14 11v6"/>'
+            . '</svg>';
+        $actions .= '<button type="button" class="bb-delete-btn bb-delete-btn-icon js-delete-reaction" data-id="' . $id . '" data-bron="' . e($sourceTable) . '" title="Verwijder deze reactie (admin)" aria-label="Verwijder deze reactie">' . $trashSvg . '</button>';
     }
     $moderationHtml = '';
     if ($canModerate && $id > 0) {
         $moderationHtml = '<span class="bb-moderation" aria-label="Moderatie"><select class="bb-moderate-select js-moderate-reaction"'
-            . ' data-id="' . $id . '" data-bron="' . e($sourceTable) . '" title="Moderatie">';
+            . ' data-id="' . $id . '" data-bron="' . e($sourceTable) . '" data-prev-points="' . (int) ($ownModeration ?? 0) . '" title="Moderatie">';
         foreach ([-2, -1, 0, 1, 2] as $points) {
             $label = $points > 0 ? '+' . $points : (string) $points;
             $selected = ($ownModeration === $points || ($ownModeration === null && $points === 0)) ? ' selected' : '';

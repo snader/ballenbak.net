@@ -24,6 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($geslacht, $genderOptions, true)) {
             $geslacht = 'Zeg ik liever niet';
         }
+        $eetvoorkeurRaw = trim((string) ($_POST['eetvoorkeur'] ?? ''));
+        $eetvoorkeur = eetvoorkeur_label($eetvoorkeurRaw) !== '' ? $eetvoorkeurRaw : (string) ($user['eetvoorkeur'] ?? '');
         $opmerking = mb_substr(trim((string) ($_POST['opmerking'] ?? '')), 0, 255, 'UTF-8');
         $zichtbaar = ($_POST['zichtbaar'] ?? 'n') === 'y' ? 'y' : 'n';
         $nb = ($_POST['nb'] ?? 'n') === 'y' ? 'y' : 'n';
@@ -33,11 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         $stmt = $pdo->prepare(
             'UPDATE gebruikers
-             SET woonplaats = ?, homepage = ?, geboortejaar = ?, geslacht = ?,
+             SET woonplaats = ?, homepage = ?, geboortejaar = ?, geslacht = ?, eetvoorkeur = ?,
                  opmerking = ?, zichtbaar = ?, nb = ?, vraag = ?
              WHERE ID = ?'
         );
-        $stmt->execute([$woonplaats, $homepage, $geboortejaar, $geslacht, $opmerking, $zichtbaar, $nb, $vraag, (int) $user['ID']]);
+        $stmt->execute([$woonplaats, $homepage, $geboortejaar, $geslacht, $eetvoorkeur, $opmerking, $zichtbaar, $nb, $vraag, (int) $user['ID']]);
 
         if ($antwoordRaw !== '' && password_column_ready()) {
             $ah = password_hash(mb_strtolower($antwoordRaw, 'UTF-8'), PASSWORD_DEFAULT);
@@ -94,21 +96,38 @@ render_page_start('Mijn profiel', 'gebruikers');
                 <input type="text" value="<?= e(user_rang_label($user['rang'])) ?>" disabled>
             </div>
         </div>
+        <?php
+        $userBallen = (int) ($user['ballen'] ?? 1);
+        $userBallenNounPlural = ballen_noun($user['eetvoorkeur'] ?? '', true);
+        $userBallenLabel = $userBallen . ' ' . ballen_noun($user['eetvoorkeur'] ?? '', $userBallen !== 1);
+        $canModerate = $user['rang'] === 'a' || $userBallen >= 25;
+        $meatballUrl = resolve_local_asset_url('images', 'meatball1.png') ?: url('assets/images/meatball1.png');
+        ?>
+        <div class="bb-form-row">
+            <label>Balletjes</label>
+            <div class="bb-form-note" style="margin:2px 0 0 0;">
+                <?php if ($userBallen > 0): ?>
+                    <img class="bb-meatball" src="<?= e($meatballUrl) ?>" alt="" aria-hidden="true">
+                <?php endif; ?>
+                <strong><?= e($userBallenLabel) ?></strong>
+                — <?= $canModerate ? 'je mag reacties modereren' : 'vanaf 25 ' . e($userBallenNounPlural) . ' mag je reacties modereren' ?>
+            </div>
+        </div>
         <div class="bb-form-grid">
             <div class="bb-form-row">
                 <label for="p-city">Woonplaats</label>
                 <input id="p-city" type="text" name="woonplaats" value="<?= e($user['woonplaats']) ?>" maxlength="50">
             </div>
             <div class="bb-form-row">
-                <label for="p-hp">Homepage</label>
-                <input id="p-hp" type="text" name="homepage" value="<?= e($user['homepage']) ?>" maxlength="75" placeholder="https://...">
-            </div>
-        </div>
-        <div class="bb-form-grid">
-            <div class="bb-form-row">
                 <label for="p-year">Geboortejaar</label>
                 <input id="p-year" type="text" name="geboortejaar" value="<?= e($user['geboortejaar']) ?>" maxlength="4" pattern="[0-9]{0,4}">
             </div>
+        </div>
+        <div class="bb-form-row">
+            <label for="p-hp">Homepage</label>
+            <input id="p-hp" type="text" name="homepage" value="<?= e($user['homepage']) ?>" maxlength="75" placeholder="https://...">
+        </div>
+        <div class="bb-form-grid">
             <div class="bb-form-row">
                 <label for="p-gender">Geslacht</label>
                 <?php
@@ -121,6 +140,20 @@ render_page_start('Mijn profiel', 'gebruikers');
                 <select id="p-gender" name="geslacht">
                     <?php foreach ($genderOptions as $genderOption): ?>
                         <option value="<?= e($genderOption) ?>"<?= $currentGender === $genderOption ? ' selected' : '' ?>><?= e($genderOption) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="bb-form-row">
+                <label for="eetvoorkeur">Wat eet je?</label>
+                <?php $currentFood = (string) ($user['eetvoorkeur'] ?? ''); ?>
+                <select id="eetvoorkeur" name="eetvoorkeur">
+                    <option value="" disabled<?= eetvoorkeur_label($currentFood) === '' ? ' selected' : '' ?>>Kies je culinaire identiteit...</option>
+                    <?php foreach (eetvoorkeur_options() as $groupLabel => $groupItems): ?>
+                        <optgroup label="<?= e($groupLabel) ?>">
+                            <?php foreach ($groupItems as $foodKey => $foodLabel): ?>
+                                <option value="<?= e($foodKey) ?>"<?= $currentFood === $foodKey ? ' selected' : '' ?>><?= e($foodLabel) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
                     <?php endforeach; ?>
                 </select>
             </div>

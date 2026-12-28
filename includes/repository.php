@@ -31,7 +31,7 @@ function get_latest_news(int $limit = 10, int $offset = 0): array
         ORDER BY n.datum DESC, n.ID DESC
         LIMIT {$limit} OFFSET {$offset}
     ";
-    return db()->query($sql)->fetchAll();
+    return attach_reaction_counts('n', db()->query($sql)->fetchAll());
 }
 
 /**
@@ -83,7 +83,7 @@ function get_news_archive(array $filters, int $limit, int $offset): array
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
 
-    return ['total' => $total, 'items' => $stmt->fetchAll()];
+    return ['total' => $total, 'items' => attach_reaction_counts('n', $stmt->fetchAll())];
 }
 
 /**
@@ -203,6 +203,70 @@ function get_reactions(string $onderdeel, int $onderdeelId): array
     $stmt = db()->prepare($sql);
     $stmt->execute([$onderdeel, $onderdeelId]);
     return $stmt->fetchAll();
+}
+
+/**
+ * Vul overzichtsrijen aan met het werkelijke aantal reacties uit de reactietabellen,
+ * zodat de getoonde aantallen overeenkomen met de detailpagina's (inclusief oude
+ * archiefberichten waarvan de opgeslagen teller in `archief_nieuws` op 0 staat).
+ */
+function attach_reaction_counts(string $onderdeel, array $rows): array
+{
+    if (empty($rows)) {
+        return $rows;
+    }
+
+    $ids = [];
+    foreach ($rows as $row) {
+        $id = (int) ($row['ID'] ?? 0);
+        if ($id > 0) {
+            $ids[$id] = $id;
+        }
+    }
+    if (empty($ids)) {
+        return $rows;
+    }
+
+    $idList = array_values($ids);
+    $placeholders = implode(',', array_fill(0, count($idList), '?'));
+    $params = array_merge([$onderdeel], $idList);
+
+    $counts = [];
+    $pdo = db();
+
+    $stmt = $pdo->prepare("
+        SELECT onderdeelID, COUNT(*) AS aantal
+        FROM reacties
+        WHERE onderdeel = ? AND onderdeelID IN ({$placeholders})
+        GROUP BY onderdeelID
+    ");
+    $stmt->execute($params);
+    foreach ($stmt->fetchAll() as $countRow) {
+        $cid = (int) $countRow['onderdeelID'];
+        $counts[$cid] = ($counts[$cid] ?? 0) + (int) $countRow['aantal'];
+    }
+
+    if ($onderdeel === 'n') {
+        $stmt = $pdo->prepare("
+            SELECT onderdeelID, COUNT(*) AS aantal
+            FROM archief_reacties
+            WHERE onderdeel = ? AND onderdeelID IN ({$placeholders})
+            GROUP BY onderdeelID
+        ");
+        $stmt->execute($params);
+        foreach ($stmt->fetchAll() as $countRow) {
+            $cid = (int) $countRow['onderdeelID'];
+            $counts[$cid] = ($counts[$cid] ?? 0) + (int) $countRow['aantal'];
+        }
+    }
+
+    foreach ($rows as &$row) {
+        $id = (int) ($row['ID'] ?? 0);
+        $row['reacties'] = $counts[$id] ?? 0;
+    }
+    unset($row);
+
+    return $rows;
 }
 
 /**
@@ -429,7 +493,7 @@ function get_latest_krachttermen(int $limit = 10): array
         ORDER BY k.datum DESC, k.ID DESC
         LIMIT {$limit}
     ";
-    return db()->query($sql)->fetchAll();
+    return attach_reaction_counts('k', db()->query($sql)->fetchAll());
 }
 
 function get_krachtterm_by_id(int $id): ?array
@@ -462,7 +526,7 @@ function get_latest_mededelingen(int $limit = 10, ?int $status = null): array
     ";
     $stmt = db()->prepare($sql);
     $stmt->execute($status !== null ? [$status] : []);
-    return $stmt->fetchAll();
+    return attach_reaction_counts('g', $stmt->fetchAll());
 }
 
 function get_mededeling_by_id(int $id): ?array
@@ -565,12 +629,13 @@ function add_onderschrift(int $fotoId, string $tekst, string $authorName, string
  */
 function get_recensies(): array
 {
-    return db()->query("
+    $rows = db()->query("
         SELECT r.*, COALESCE(g.nickname, 'Redactie') AS schrijver
         FROM recencies r
         LEFT JOIN gebruikers g ON g.ID = r.schrijverID
         ORDER BY r.datum DESC, r.ID DESC
     ")->fetchAll();
+    return attach_reaction_counts('r', $rows);
 }
 
 function get_recensie_by_id(int $id): ?array
@@ -729,7 +794,8 @@ function get_public_user_by_id(int $id): ?array
 {
     $stmt = db()->prepare("
         SELECT g.ID, g.nickname, g.zichtbaar, g.actief, g.rang, g.woonplaats,
-               g.homepage, g.geboortejaar, g.geslacht, g.opmerking, g.totaal, g.stemmen,
+               g.homepage, g.geboortejaar, g.geslacht, g.eetvoorkeur, g.opmerking, g.totaal, g.stemmen,
+               COALESCE(g.ballen, 1) AS ballen,
                (
                  (SELECT COUNT(*) FROM nieuws n WHERE n.schrijverID = g.ID) +
                  (SELECT COUNT(*) FROM archief_nieuws an WHERE an.schrijverID = g.ID)
@@ -770,7 +836,7 @@ function search_ballenbak(string $query, string $scope = 'alles', int $limit = 4
             LIMIT {$limit}
         ");
         $stmt->execute([$like, $like]);
-        $out['nieuws'] = $stmt->fetchAll();
+        $out['nieuws'] = attach_reaction_counts('n', $stmt->fetchAll());
     }
 
     if ($scope === 'alles' || $scope === 'krachttermen') {

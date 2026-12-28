@@ -12,7 +12,8 @@ ALTER TABLE `gebruikers`
 -- Moderatiesysteem: gebruikersballetjes en dagelijkse toekenningen.
 ALTER TABLE `gebruikers`
     ADD COLUMN IF NOT EXISTS `ballen` INT(11) NOT NULL DEFAULT 1,
-    ADD COLUMN IF NOT EXISTS `laatste_ballen_toekenning` INT(11) NOT NULL DEFAULT 0;
+    ADD COLUMN IF NOT EXISTS `laatste_ballen_toekenning` INT(11) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `eetvoorkeur` VARCHAR(32) NOT NULL DEFAULT '' AFTER `geslacht`;
 UPDATE `gebruikers` SET `ballen` = 1 WHERE `ballen` = 0;
 
 -- Reacties beginnen met 1 balletje. Moderatiepunten worden cumulatief opgeslagen.

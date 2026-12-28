@@ -24,7 +24,7 @@ function current_user(): ?array
 
     $stmt = db()->prepare(
         'SELECT ID, nickname, email, zichtbaar, actief, rang, woonplaats, homepage,
-                geboortejaar, geslacht, opmerking, totaal, stemmen, tijd, vraag, rechten, nb, ballen
+                geboortejaar, geslacht, eetvoorkeur, opmerking, totaal, stemmen, tijd, vraag, rechten, nb, ballen
          FROM gebruikers WHERE ID = ? LIMIT 1'
     );
     $stmt->execute([$uid]);

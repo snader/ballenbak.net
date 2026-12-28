@@ -564,6 +564,71 @@ function user_rang_label(?string $rang): string
 }
 
 /**
+ * Groepen en opties voor `gebruikers.eetvoorkeur`.
+ *
+ * @return array<string, array<string, string>>
+ */
+function eetvoorkeur_options(): array
+{
+    return [
+        'De serieuze keuzes' => [
+            'alleseter' => 'Omnivoor (Alleseter)',
+            'flexitarier' => 'Flexitariër (Soms vlees, soms deugend)',
+            'pescotarier' => 'Pescotariër (Alles dat zwemt is vogelvrij)',
+            'vegetarier' => 'Vegetariër (Geen vlees, wel kaas)',
+            'veganist' => 'Veganist (Geen dierlijke producten, wel een mening)',
+            'glutenvrij' => 'Glutenvrij',
+            'lactosevrij' => 'Lactose-intolerant (Eet stiekem toch kaas)',
+        ],
+        'De iets eerlijkere keuzes' => [
+            'carnivoor' => 'Carnivoor (Groente is voor mijn eten)',
+            'koolhydraat' => 'Koolhydraat-enthousiast (Leeft op pasta en brood)',
+            'airfryer' => 'Airfryer-fanaat (Als het erin past, is het avondeten)',
+            'frietarier' => 'Frietariër',
+            'restjes' => 'Koelkast-archeoloog (Wat ligt er nog?)',
+            'vloeibaar' => 'Vloeibaar dieet (Bier telt als brood)',
+            'moeilijke-eter' => 'Moeilijke eter (Alleen dingen zonder elkaar te raken)',
+            'budget' => 'Student (Noodles met gebakken lucht)',
+            'foto' => 'Instagrammer (Eet het pas als het koud is)',
+        ],
+    ];
+}
+
+/**
+ * Label voor een opgeslagen `gebruikers.eetvoorkeur`-sleutel.
+ */
+function eetvoorkeur_label(?string $value): string
+{
+    $key = trim((string) ($value ?? ''));
+    if ($key === '') {
+        return '';
+    }
+    foreach (eetvoorkeur_options() as $items) {
+        if (isset($items[$key])) {
+            return $items[$key];
+        }
+    }
+    return '';
+}
+
+/**
+ * Bepaalt of een eetvoorkeur niet-vleesetend is (Falaffelballetjes i.p.v. Gehaktballetjes).
+ */
+function eetvoorkeur_is_meatless(?string $value): bool
+{
+    return in_array(trim((string) ($value ?? '')), ['pescotarier', 'vegetarier', 'veganist'], true);
+}
+
+/**
+ * Enkel- of meervoudsvorm voor het balletjes-label passend bij iemands eetvoorkeur.
+ */
+function ballen_noun(?string $eetvoorkeur, bool $plural = true): string
+{
+    $base = eetvoorkeur_is_meatless($eetvoorkeur) ? 'falaffelballetje' : 'gehaktballetje';
+    return $plural ? $base . 's' : $base;
+}
+
+/**
  * Veilig IP-block check.
  */
 function is_ip_blocked(string $ip): bool
@@ -598,6 +663,7 @@ function pagination_meta(int $total, int $perPage, int $currentPage): array
  * recensie of onderschriftfoto).
  *
  * Regels:
+ * - Ingelogde admins (`rang === 'a'`): altijd open.
  * - Alles ouder dan 2026 (`datum < 2026-01-01` of ongeldig): altijd gesloten.
  * - Vanaf 2026 en niet ouder dan 2 maanden: altijd open.
  * - Vanaf 2026 en ouder dan 2 maanden: alleen open als er minder dan 5 reacties zijn
@@ -612,6 +678,10 @@ function check_comments_open(
     string $nounSingular = 'reactie',
     string $nounPlural = 'reacties'
 ): array {
+    if (function_exists('is_admin') && is_admin()) {
+        return ['open' => true, 'reason' => ''];
+    }
+
     $dateStr = substr(trim((string) ($itemDate ?? '')), 0, 10);
     if ($dateStr === '' || str_starts_with($dateStr, '0000-') || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr)) {
         return [

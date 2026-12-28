@@ -51,12 +51,28 @@ if ($id > 0) {
                     <dt>Geslacht</dt>
                     <dd><?= e($u['geslacht']) ?></dd>
                 <?php endif; ?>
+                <?php $foodLabel = eetvoorkeur_label($u['eetvoorkeur'] ?? ''); ?>
+                <?php if ($foodLabel !== ''): ?>
+                    <dt>Wat eet je?</dt>
+                    <dd><?= e($foodLabel) ?></dd>
+                <?php endif; ?>
                 <?php if ($homepage !== null && $u['zichtbaar'] === 'y'): ?>
                     <dt>Homepage</dt>
                     <dd><a href="<?= e($homepage) ?>" target="_blank" rel="noopener noreferrer nofollow"><?= e($homepage) ?></a></dd>
                 <?php endif; ?>
                 <dt>Ponaties (reacties)</dt>
                 <dd><?= (int) $u['totaal'] ?></dd>
+                <dt><?= e(ucfirst(ballen_noun($u['eetvoorkeur'] ?? '', true))) ?></dt>
+                <dd>
+                    <?php
+                    $profileBallen = (int) ($u['ballen'] ?? 1);
+                    $meatballUrl = resolve_local_asset_url('images', 'meatball1.png') ?: url('assets/images/meatball1.png');
+                    ?>
+                    <?php if ($profileBallen > 0): ?>
+                        <img class="bb-meatball" src="<?= e($meatballUrl) ?>" alt="" aria-hidden="true">
+                    <?php endif; ?>
+                    <strong><?= $profileBallen ?></strong>
+                </dd>
                 <dt>Nieuwsberichten</dt>
                 <dd><?= (int) $u['aantal_nieuws'] ?> <a href="<?= e(url('archief.php', ['auteur' => $id])) ?>">(bekijk alle)</a></dd>
                 <dt>Krachttermen</dt>

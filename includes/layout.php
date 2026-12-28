@@ -301,7 +301,8 @@ function render_page_end(): void
     </footer>
 </div>
 
-<?php if (is_admin()): ?>
+<?php $dialogUser = current_user(); ?>
+<?php if ($dialogUser !== null && ($dialogUser['rang'] === 'a' || (int) ($dialogUser['ballen'] ?? 0) >= 25)): ?>
 <dialog id="js-confirm-dialog" class="bb-dialog" aria-labelledby="js-confirm-title">
     <div class="bb-dialog-header">
         <span id="js-confirm-title">Bevestiging</span>

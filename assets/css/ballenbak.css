@@ -845,6 +845,16 @@ img {
     color: #7f1d1d;
 }
 
+.bb-delete-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    line-height: 1;
+}
+
 .bb-btn-danger {
     background: #dc2626;
     color: #fff;
